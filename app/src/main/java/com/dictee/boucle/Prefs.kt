@@ -56,7 +56,9 @@ class Prefs(context: Context) {
 
     /** Consignes de lecture (modèles Gemini). */
     var instructions: String
-        get() = sp.getString(K_INSTRUCTIONS, null) ?: VoiceCatalog.DEFAULT_INSTRUCTIONS
+        get() = sp.getString(K_INSTRUCTIONS, null)
+            ?.takeIf { it.isNotBlank() && it != VoiceCatalog.OLD_DEFAULT_INSTRUCTIONS }
+            ?: VoiceCatalog.DEFAULT_INSTRUCTIONS
         set(v) = sp.edit().putString(K_INSTRUCTIONS, v).apply()
 
     /** Vitesse de lecture appliquée sur le téléphone (sans regénérer la voix). */

@@ -22,8 +22,26 @@ object VoiceCatalog {
 
     const val ENDPOINT = "https://openrouter.ai/api/v1/audio/speech"
 
-    /** Consignes par défaut : rythme posé, virgules et points marqués sans excès. */
+    /**
+     * Consignes par défaut : la voix souffle un discours en allemand dans une oreillette, et
+     * l'orateur (qui ne parle pas allemand) répète chaque phrase juste après elle.
+     */
     const val DEFAULT_INSTRUCTIONS =
+        "Du bist die Souffleuse für einen mündlichen Vortrag auf Deutsch. Der Redner hört dich " +
+            "über einen Ohrhörer und spricht alles unmittelbar nach dir laut nach – er selbst " +
+            "spricht kein Deutsch. Lies den Text deshalb so vor, dass man ihn mühelos mitsprechen kann:\n" +
+            "- klares, akzentfreies Hochdeutsch; jede Silbe und jede Wortendung deutlich aussprechen, nichts verschlucken;\n" +
+            "- ruhiges, gleichmäßiges Tempo, etwas langsamer als im normalen Gespräch;\n" +
+            "- lange Sätze hörbar in kurze Sinneinheiten gliedern, damit man Schritt halten kann;\n" +
+            "- bei Kommas eine kurze Pause, bei Punkten, Frage- und Ausrufezeichen eine etwas " +
+            "längere Pause – deutlich hörbar, aber nicht übertrieben, der Redefluss bleibt natürlich;\n" +
+            "- korrekte Wortbetonung und Satzmelodie wie bei einem gut vorbereiteten Vortrag: " +
+            "sachlich und überzeugend, aber nicht theatralisch und nicht roboterhaft;\n" +
+            "- gleichbleibende Stimme und Lautstärke vom ersten bis zum letzten Satz;\n" +
+            "- lies ausschließlich den Text vor, ohne etwas hinzuzufügen, zu kommentieren oder zu übersetzen."
+
+    /** Anciennes consignes par défaut : remplacées automatiquement par les nouvelles. */
+    const val OLD_DEFAULT_INSTRUCTIONS =
         "Lies den Text auf Deutsch vor: ruhig, klar und gut verständlich, in einem angenehmen, " +
             "eher gemäßigten Tempo. Mache bei Kommas eine kurze, natürliche Pause und bei Punkten " +
             "eine etwas längere Pause – deutlich hörbar, aber nicht übertrieben. Natürlicher " +
