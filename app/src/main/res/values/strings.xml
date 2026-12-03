@@ -18,6 +18,12 @@
     <string name="next">Suivant</string>
     <string name="play">Lire</string>
     <string name="pause">Pause</string>
+    <string name="stop">Arrêter</string>
+    <string name="arm_button">🎧  Préparer pour les écouteurs</string>
+    <string name="armed_ready">🎧  Prêt : appuyez sur ▶︎ de vos écouteurs (écran éteint possible)</string>
+    <string name="armed_playing">🎧  Écouteurs : 1 appui = lecture/pause · 2 = suivant · 3 = début du paragraphe</string>
+    <string name="armed_toast">Prêt : éteignez l\'écran et appuyez sur ▶︎ de vos écouteurs.</string>
+    <string name="armed_notification">Prêt : appuyez sur ▶︎ de vos écouteurs pour lancer la lecture.</string>
     <string name="close">Fermer</string>
     <string name="status_format">Paragraphe %1$d / %2$d · lecture n° %3$d</string>
     <string name="no_parts">Aucun texte à lire</string>

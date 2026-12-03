@@ -28,6 +28,7 @@ class ReaderActivity : BaseActivity() {
     private lateinit var textView: TextView
     private lateinit var status: TextView
     private lateinit var btnPlay: ImageButton
+    private lateinit var btnArm: TextView
 
     private var doc: DocumentStore.Doc? = null
     private var spannable: Spannable? = null
@@ -51,6 +52,8 @@ class ReaderActivity : BaseActivity() {
         findViewById<ImageButton>(R.id.btnPrev).setOnClickListener { cmd(PlayerService.ACTION_PREV) }
         findViewById<ImageButton>(R.id.btnNext).setOnClickListener { cmd(PlayerService.ACTION_NEXT) }
         btnPlay.setOnClickListener { onPlayPressed() }
+        btnArm = findViewById(R.id.btnArm)
+        btnArm.setOnClickListener { onArmPressed() }
 
         setupSentenceTouch()
     }
@@ -83,7 +86,21 @@ class ReaderActivity : BaseActivity() {
      */
     private fun onPlayPressed() {
         val starting = !PlayerService.playing
-        if (starting && prefs.apiKey.isBlank()) {
+        if (starting && !checkKey()) return
+        cmd(PlayerService.ACTION_TOGGLE)
+        if (starting) askBatteryOnce()
+    }
+
+    /** Prépare la lecture pour la lancer plus tard avec le bouton ▶︎ des écouteurs. */
+    private fun onArmPressed() {
+        if (PlayerService.armed || PlayerService.playing) return
+        if (!checkKey()) return
+        cmd(PlayerService.ACTION_ARM)
+        askBatteryOnce()
+    }
+
+    private fun checkKey(): Boolean {
+        if (prefs.apiKey.isBlank()) {
             AlertDialog.Builder(this)
                 .setTitle(R.string.need_key_title)
                 .setMessage(R.string.need_key_message)
@@ -92,10 +109,13 @@ class ReaderActivity : BaseActivity() {
                 }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
-            return
+            return false
         }
-        cmd(PlayerService.ACTION_TOGGLE)
-        if (starting && !prefs.askedBattery && !Battery.isIgnoringOptimizations(this)) {
+        return true
+    }
+
+    private fun askBatteryOnce() {
+        if (!prefs.askedBattery && !Battery.isIgnoringOptimizations(this)) {
             prefs.askedBattery = true
             AlertDialog.Builder(this)
                 .setTitle(R.string.battery_title)
@@ -122,6 +142,14 @@ class ReaderActivity : BaseActivity() {
         val playing = PlayerService.playing
         btnPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         btnPlay.contentDescription = getString(if (playing) R.string.pause else R.string.play)
+        btnArm.setText(
+            when {
+                playing -> R.string.armed_playing
+                PlayerService.armed -> R.string.armed_ready
+                else -> R.string.arm_button
+            }
+        )
+        btnArm.isClickable = !playing && !PlayerService.armed
 
         if (index != shownIndex) {
             for (s in listOf(highlightSpan, highlightTextSpan, fadeBefore, fadeAfter)) sp.removeSpan(s)

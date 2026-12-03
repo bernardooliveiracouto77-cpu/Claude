@@ -16,8 +16,12 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.PlaybackParams
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -25,17 +29,21 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.dictee.boucle.core.BackAction
 import com.dictee.boucle.core.TapDetector
 import com.dictee.boucle.core.TapGesture
 import com.dictee.boucle.core.backAction
 import com.dictee.boucle.core.gestureFor
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -64,6 +72,12 @@ class PlayerService : Service(), SensorEventListener {
         const val ACTION_FIRST = "com.dictee.boucle.FIRST"
         const val ACTION_GOTO = "com.dictee.boucle.GOTO"
 
+        /** Prépare la lecture sans la lancer : le bouton ▶︎ des écouteurs la démarrera. */
+        const val ACTION_ARM = "com.dictee.boucle.ARM"
+
+        /** Arrête la lecture et rend les boutons des écouteurs aux autres applications. */
+        const val ACTION_STOP = "com.dictee.boucle.STOP"
+
         /** Gestes (taps au dos ou sur l'écran mains libres) : relancent toujours la lecture. */
         const val ACTION_GESTURE_NEXT = "com.dictee.boucle.GESTURE_NEXT"
         const val ACTION_GESTURE_BACK = "com.dictee.boucle.GESTURE_BACK"
@@ -74,6 +88,9 @@ class PlayerService : Service(), SensorEventListener {
         private const val IDLE_STOP_MS = 10 * 60 * 1000L
         private const val MAX_RETRIES = 3
 
+        /** Délai pour compter les appuis sur le bouton des écouteurs (1, 2 ou 3 appuis). */
+        private const val MEDIA_CLICK_MS = 450L
+
         private val mainHandler = Handler(Looper.getMainLooper())
         private val listeners = LinkedHashSet<Listener>()
 
@@ -82,6 +99,13 @@ class PlayerService : Service(), SensorEventListener {
 
         /** Lecture en cours (y compris pendant la génération de la voix) ? */
         var playing = false
+            private set
+
+        /**
+         * Lecture prête pour les écouteurs : le bouton ▶︎/⏸ des écouteurs commande cette application
+         * (et pas Spotify), même écran éteint.
+         */
+        var armed = false
             private set
 
         /** Numéro du tour de lecture du texte entier (1, 2, 3…). */
@@ -194,9 +218,84 @@ class PlayerService : Service(), SensorEventListener {
     private var wakeLock: PowerManager.WakeLock? = null
     private var toast: Toast? = null
 
+    // ------------------------------------------------------------------ écouteurs
+
+    private val mediaAttributes: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+
+    private var session: MediaSession? = null
+    private var silencePlayer: MediaPlayer? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private var resumeOnFocusGain = false
+    private var mediaClicks = 0
+
+    /** Le service s'arrête : plus de notification à afficher. */
+    private var stopping = false
+
+    /** 1 appui : lecture/pause · 2 appuis : paragraphe suivant · 3 appuis : comme le triple tap. */
+    private val resolveMediaClicks = Runnable {
+        val c = mediaClicks
+        mediaClicks = 0
+        when {
+            c <= 1 -> handle(ACTION_TOGGLE, -1)
+            c == 2 -> handle(ACTION_GESTURE_NEXT, -1)
+            else -> handle(ACTION_GESTURE_BACK, -1)
+        }
+    }
+
+    private val sessionCallback = object : MediaSession.Callback() {
+        override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+            val ev = IntentCompat.getParcelableExtra(mediaButtonIntent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                ?: return super.onMediaButtonEvent(mediaButtonIntent)
+            val action = when (ev.keyCode) {
+                KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> null
+                KeyEvent.KEYCODE_MEDIA_PLAY -> ACTION_PLAY
+                KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> ACTION_PAUSE
+                KeyEvent.KEYCODE_MEDIA_NEXT -> ACTION_GESTURE_NEXT
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> ACTION_GESTURE_BACK
+                else -> return super.onMediaButtonEvent(mediaButtonIntent)
+            }
+            if (ev.action != KeyEvent.ACTION_DOWN || ev.repeatCount > 0) return true
+            if (action != null) {
+                handle(action, -1)
+            } else {
+                mediaClicks++
+                mainHandler.removeCallbacks(resolveMediaClicks)
+                mainHandler.postDelayed(resolveMediaClicks, MEDIA_CLICK_MS)
+            }
+            return true
+        }
+
+        override fun onPlay() = handle(ACTION_PLAY, -1)
+        override fun onPause() = handle(ACTION_PAUSE, -1)
+        override fun onStop() = handle(ACTION_PAUSE, -1)
+        override fun onSkipToNext() = handle(ACTION_GESTURE_NEXT, -1)
+        override fun onSkipToPrevious() = handle(ACTION_GESTURE_BACK, -1)
+    }
+
+    /** Une autre application prend le son (Spotify, appel…) : on se met en pause. */
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                resumeOnFocusGain = false
+                if (playing) handle(ACTION_PAUSE, -1)
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (playing) {
+                resumeOnFocusGain = true
+                handle(ACTION_PAUSE, -1)
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocusGain) {
+                resumeOnFocusGain = false
+                handle(ACTION_PLAY, -1)
+            }
+        }
+    }
+
     private val restartLoopRunnable = Runnable { if (playing) playCurrent() }
     private val retryRunnable = Runnable { if (playing) playCurrent() }
-    private val idleStopRunnable = Runnable { if (!playing && clients == 0) stopEverything() }
+    private val idleStopRunnable = Runnable { if (!playing && !armed && clients == 0) stopEverything() }
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
@@ -229,6 +328,7 @@ class PlayerService : Service(), SensorEventListener {
         detector = TapDetector(prefs.tapThreshold) { count -> mainHandler.post { onTapSeries(count) } }
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        session = MediaSession(this, "DicteeEnBoucle").also { it.setCallback(sessionCallback, mainHandler) }
         sensorThread = HandlerThread("taps").also { it.start() }
         sensorHandler = Handler(sensorThread!!.looper)
         prefs.sp.registerOnSharedPreferenceChangeListener(prefsListener)
@@ -249,7 +349,7 @@ class PlayerService : Service(), SensorEventListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!playing) stopEverything()
+        if (!playing && !armed) stopEverything()
         super.onTaskRemoved(rootIntent)
     }
 
@@ -257,10 +357,16 @@ class PlayerService : Service(), SensorEventListener {
         generation++
         prefetchGeneration++
         playing = false
+        armed = false
         preparing = false
         mainHandler.removeCallbacks(restartLoopRunnable)
         mainHandler.removeCallbacks(retryRunnable)
         mainHandler.removeCallbacks(idleStopRunnable)
+        mainHandler.removeCallbacks(resolveMediaClicks)
+        releaseSilence()
+        abandonFocus()
+        session?.release()
+        session = null
         prefs.sp.unregisterOnSharedPreferenceChangeListener(prefsListener)
         if (screenReceiverRegistered) {
             unregisterReceiver(screenReceiver)
@@ -284,7 +390,7 @@ class PlayerService : Service(), SensorEventListener {
 
     /** Capteur actif seulement si quelqu'un en a besoin ; arrêt différé du service si inutilisé. */
     fun updateLifecycle() {
-        val needed = playing || clients > 0
+        val needed = playing || armed || clients > 0
         if (needed) registerSensor() else unregisterSensor()
         mainHandler.removeCallbacks(idleStopRunnable)
         if (!needed) mainHandler.postDelayed(idleStopRunnable, IDLE_STOP_MS)
@@ -303,6 +409,8 @@ class PlayerService : Service(), SensorEventListener {
             ACTION_GOTO -> if (index >= 0) goTo(index)
             ACTION_GESTURE_NEXT -> gestureNext()
             ACTION_GESTURE_BACK -> gestureBack()
+            ACTION_ARM -> arm()
+            ACTION_STOP -> stop()
         }
         updateLifecycle()
         updateNotification()
@@ -327,8 +435,128 @@ class PlayerService : Service(), SensorEventListener {
         errorMessage = null
         retries = 0
         acquireWakeLock()
+        takeMediaButtons()
         playCurrent()
         startPrefetch()
+    }
+
+    /**
+     * Prépare la lecture sans la lancer : génère la voix à l'avance, coupe Spotify et réserve le
+     * bouton ▶︎/⏸ des écouteurs à cette application. Il suffit ensuite d'appuyer sur ▶︎.
+     */
+    fun arm() {
+        if (partCount() == 0) return
+        if (prefs.apiKey.isBlank()) {
+            errorMessage = getString(R.string.error_no_key)
+            showToast(errorMessage!!)
+            return
+        }
+        errorMessage = null
+        if (!playing) {
+            takeMediaButtons()
+            // Android envoie le bouton des écouteurs à la dernière application qui a joué du son :
+            // une fraction de seconde de silence suffit pour que ce soit nous, et pas Spotify.
+            playSilence()
+            startPrefetch(includeCurrent = true)
+        }
+        showToast(getString(R.string.armed_toast))
+    }
+
+    /** Arrête tout et rend les boutons des écouteurs aux autres applications. */
+    fun stop() {
+        armed = false
+        pause()
+        releaseSilence()
+        abandonFocus()
+        session?.isActive = false
+        if (clients == 0) {
+            stopping = true
+            stopEverything()
+        }
+    }
+
+    /** La session média devient celle qui reçoit le bouton des écouteurs. */
+    private fun takeMediaButtons() {
+        armed = true
+        acquireWakeLock()
+        requestFocus()
+        session?.isActive = true
+        updateSession()
+    }
+
+    private fun requestFocus() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(mediaAttributes)
+            .setOnAudioFocusChangeListener(focusListener, mainHandler)
+            .build()
+            .also { focusRequest = it }
+        am.requestAudioFocus(req)
+    }
+
+    private fun abandonFocus() {
+        val req = focusRequest ?: return
+        (getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(req)
+        focusRequest = null
+        resumeOnFocusGain = false
+    }
+
+    private fun playSilence() {
+        releaseSilence()
+        try {
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(mediaAttributes)
+            mp.setDataSource(silenceFile().path)
+            mp.setOnCompletionListener { releaseSilence() }
+            mp.prepare()
+            mp.start()
+            silencePlayer = mp
+        } catch (e: Exception) {
+            releaseSilence()
+        }
+    }
+
+    private fun releaseSilence() {
+        silencePlayer?.let {
+            try {
+                it.setOnCompletionListener(null)
+                it.stop()
+            } catch (e: Exception) {
+            }
+            it.release()
+        }
+        silencePlayer = null
+    }
+
+    /** Une demi-seconde de silence (WAV 16 bits mono). */
+    private fun silenceFile(): File {
+        val f = File(cacheDir, "silence.wav")
+        if (f.length() > 44) return f
+        val rate = 16000
+        val dataLen = rate // 0,5 s × 2 octets
+        val buf = ByteBuffer.allocate(44 + dataLen).order(ByteOrder.LITTLE_ENDIAN)
+        buf.put("RIFF".toByteArray()).putInt(36 + dataLen).put("WAVE".toByteArray())
+        buf.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+            .putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
+        buf.put("data".toByteArray()).putInt(dataLen)
+        f.writeBytes(buf.array())
+        return f
+    }
+
+    private fun updateSession() {
+        val s = session ?: return
+        val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
+            PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP
+        s.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(actions)
+                .setState(
+                    if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                    PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f
+                )
+                .build()
+        )
     }
 
     fun pause() {
@@ -339,7 +567,8 @@ class PlayerService : Service(), SensorEventListener {
         mainHandler.removeCallbacks(restartLoopRunnable)
         mainHandler.removeCallbacks(retryRunnable)
         releasePlayer()
-        releaseWakeLock()
+        // Prête pour les écouteurs : on garde le téléphone éveillé (taps au dos, bouton ▶︎).
+        if (armed) acquireWakeLock() else releaseWakeLock()
     }
 
     /** Paragraphe suivant (après le dernier : retour au premier, la boucle continue). */
@@ -432,13 +661,9 @@ class PlayerService : Service(), SensorEventListener {
 
     private fun startPlayer(file: File, gen: Int) {
         try {
+            releaseSilence()
             val mp = MediaPlayer()
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
+            mp.setAudioAttributes(mediaAttributes)
             mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             mp.setDataSource(file.path)
             mp.setOnCompletionListener { if (gen == generation) onPartFinished() }
@@ -493,14 +718,14 @@ class PlayerService : Service(), SensorEventListener {
     }
 
     /** Génère à l'avance tous les paragraphes (à partir du suivant), une seule fois chacun. */
-    private fun startPrefetch() {
+    private fun startPrefetch(includeCurrent: Boolean = false) {
         prefetchGeneration++
         val pg = prefetchGeneration
         val doc = DocumentStore.get(this)
         val n = doc.parts.size
-        if (n <= 1) return
+        if (n == 0 || (n == 1 && !includeCurrent)) return
         val start = currentIndex()
-        val order = (1 until n).map { (start + it) % n }
+        val order = ((if (includeCurrent) 0 else 1) until n).map { (start + it) % n }
         val texts = order.map { doc.speechText(it) }
         val v = voiceSettings()
         val app = applicationContext
@@ -672,6 +897,7 @@ class PlayerService : Service(), SensorEventListener {
         val detail = when {
             errorMessage != null -> errorMessage!!
             preparing -> getString(R.string.preparing_voice)
+            armed && !playing -> getString(R.string.armed_notification)
             n == 0 -> ""
             else -> doc.partText(currentIndex()).replace(Regex("\\s+"), " ")
         }
@@ -682,7 +908,7 @@ class PlayerService : Service(), SensorEventListener {
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .setOngoing(playing)
+            .setOngoing(playing || armed)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -694,11 +920,13 @@ class PlayerService : Service(), SensorEventListener {
                 servicePending(ACTION_TOGGLE, 2)
             )
             .addAction(R.drawable.ic_next, getString(R.string.next), servicePending(ACTION_NEXT, 3))
+            .addAction(R.drawable.ic_close, getString(R.string.stop), servicePending(ACTION_STOP, 4))
             .build()
     }
 
     private fun updateNotification() {
-        if (instance == null) return
+        if (instance == null || stopping) return
+        updateSession()
         try {
             NotificationManagerCompat.from(this).notify(NOTIF_ID, buildNotification())
         } catch (e: SecurityException) {
