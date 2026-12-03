@@ -9,18 +9,6 @@ data class Sentence(val start: Int, val end: Int)
 /** Une partie à dicter : quelques phrases consécutives d'un même paragraphe. */
 data class Part(val start: Int, val end: Int, val sentences: List<Sentence>)
 
-/** Nombre de phrases par partie. */
-enum class PartSize(val key: String, val max: Int) {
-    ONE("1", 1),
-    TWO("2", 2),
-    TWO_THREE("2-3", 3),
-    THREE_FOUR("3-4", 4);
-
-    companion object {
-        fun fromKey(key: String?): PartSize = values().firstOrNull { it.key == key } ?: TWO_THREE
-    }
-}
-
 object TextSplitter {
 
     /** Abréviations après lesquelles un point ne termine pas la phrase. */
@@ -28,7 +16,11 @@ object TextSplitter {
         "m", "mm", "mme", "mmes", "mlle", "mlles", "dr", "drs", "pr", "me", "mgr",
         "st", "ste", "p", "pp", "cf", "ex", "n°", "no", "nos", "chap", "vol", "fig",
         "art", "env", "coll", "éd", "ed", "t", "vs", "c.-à-d", "ibid", "op", "etc",
-        "av", "apr", "hab", "min", "max", "approx", "réf", "ref", "tél", "tel", "sq", "sqq"
+        "av", "apr", "hab", "min", "max", "approx", "réf", "ref", "tél", "tel", "sq", "sqq",
+        // Allemand
+        "z", "d", "u", "v", "s", "usw", "bzw", "nr", "ca", "evtl", "vgl", "ggf", "inkl", "zzgl",
+        "hr", "fr", "frl", "prof", "str", "jh", "jhd", "abs", "bd", "hrsg", "dt", "engl", "franz",
+        "geb", "gest", "allg", "bspw", "sog", "u.a", "z.b", "d.h", "o.ä", "u.ä", "usf", "etw", "mio", "mrd"
     )
 
     fun isSpace(c: Char): Boolean =
@@ -121,45 +113,5 @@ object TextSplitter {
         val lower = token.lowercase(Locale.FRENCH)
         if (lower == "etc") return Character.isDigit(firstChar)
         return lower in ABBREVIATIONS
-    }
-
-    /** Tailles équilibrées des groupes : 4 → 2+2, 5 → 3+2, 7 → 3+2+2 (pour un maximum de 3). */
-    fun groupSizes(count: Int, max: Int): List<Int> {
-        if (count <= 0) return emptyList()
-        val groups = (count + max - 1) / max
-        val base = count / groups
-        val extra = count % groups
-        return List(groups) { i -> base + if (i < extra) 1 else 0 }
-    }
-
-    fun split(text: String, size: PartSize): List<Part> {
-        val parts = mutableListOf<Part>()
-        for (para in paragraphs(text)) {
-            var i = 0
-            for (g in groupSizes(para.size, size.max)) {
-                val sentences = para.subList(i, i + g).toList()
-                parts += Part(sentences.first().start, sentences.last().end, sentences)
-                i += g
-            }
-        }
-        return parts
-    }
-
-    private val SPACES = Regex("[\\s\\u00A0\\u202F\\u2007\\uFFFC]+")
-    private val AFTER_COMMA = Regex("(?<=[,;:])\\s+")
-
-    /** Morceaux à prononcer pour une phrase, coupés aux virgules si demandé. */
-    fun speechChunks(sentence: String, splitAtCommas: Boolean): List<String> {
-        val clean = sentence.replace(SPACES, " ").trim()
-        if (clean.isEmpty()) return emptyList()
-        val pieces = if (splitAtCommas) clean.split(AFTER_COMMA) else listOf(clean)
-        val out = mutableListOf<String>()
-        for (p in pieces) {
-            val t = p.trim()
-            if (t.isEmpty()) continue
-            if (t.any { Character.isLetterOrDigit(it) } || out.isEmpty()) out += t
-            else out[out.size - 1] = out.last() + " " + t
-        }
-        return out.filter { s -> s.any { Character.isLetterOrDigit(it) } }
     }
 }

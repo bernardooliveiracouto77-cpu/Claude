@@ -9,9 +9,6 @@ class TextSplitterTest {
     private fun sentencesOf(text: String): List<String> =
         TextSplitter.paragraphs(text).flatten().map { text.substring(it.start, it.end) }
 
-    private fun partsOf(text: String, size: PartSize = PartSize.TWO_THREE): List<String> =
-        TextSplitter.split(text, size).map { text.substring(it.start, it.end) }
-
     @Test
     fun simpleSentences() {
         assertEquals(
@@ -54,80 +51,23 @@ class TextSplitterTest {
     }
 
     @Test
-    fun balancedGroups() {
-        assertEquals(listOf(2, 2), TextSplitter.groupSizes(4, 3))
-        assertEquals(listOf(3, 2), TextSplitter.groupSizes(5, 3))
-        assertEquals(listOf(3, 2, 2), TextSplitter.groupSizes(7, 3))
-        assertEquals(listOf(3, 3), TextSplitter.groupSizes(6, 3))
-        assertEquals(listOf(1), TextSplitter.groupSizes(1, 3))
-        assertEquals(listOf(2), TextSplitter.groupSizes(2, 3))
-        assertEquals(listOf(1, 1, 1), TextSplitter.groupSizes(3, 1))
-        assertEquals(listOf(2, 2, 1), TextSplitter.groupSizes(5, 2))
-        assertEquals(listOf(4, 3), TextSplitter.groupSizes(7, 4))
-    }
-
-    @Test
-    fun partsNeverMixParagraphs() {
-        val text = "Titre du texte\n\nUn. Deux. Trois. Quatre.\n\nCinq. Six. Sept. Huit. Neuf.\n\nSeule phrase."
+    fun germanAbbreviations() {
+        val text = "Wir brauchen z. B. Äpfel, Birnen usw. und Nr. 5. Dr. Müller kommt um 8 Uhr."
         assertEquals(
-            listOf(
-                "Titre du texte",
-                "Un. Deux.", "Trois. Quatre.",
-                "Cinq. Six. Sept.", "Huit. Neuf.",
-                "Seule phrase."
-            ),
-            partsOf(text)
+            listOf("Wir brauchen z. B. Äpfel, Birnen usw. und Nr. 5.", "Dr. Müller kommt um 8 Uhr."),
+            sentencesOf(text)
         )
-    }
-
-    @Test
-    fun sevenSentencesGiveThreeTwoTwo() {
-        val text = "A un. B deux. C trois. D quatre. E cinq. F six. G sept."
-        val parts = TextSplitter.split(text, PartSize.TWO_THREE)
-        assertEquals(listOf(3, 2, 2), parts.map { it.sentences.size })
-    }
-
-    @Test
-    fun partSizeSettings() {
-        val text = "A un. B deux. C trois. D quatre. E cinq."
-        assertEquals(listOf(1, 1, 1, 1, 1), TextSplitter.split(text, PartSize.ONE).map { it.sentences.size })
-        assertEquals(listOf(2, 2, 1), TextSplitter.split(text, PartSize.TWO).map { it.sentences.size })
-        assertEquals(listOf(3, 2), TextSplitter.split(text, PartSize.TWO_THREE).map { it.sentences.size })
-        assertEquals(listOf(3, 2), TextSplitter.split(text, PartSize.THREE_FOUR).map { it.sentences.size })
     }
 
     @Test
     fun blankLinesWithSpacesAndCrlf() {
-        val text = "Premier paragraphe. Encore.\r\n \r\n \nDeuxième paragraphe."
-        assertEquals(listOf("Premier paragraphe. Encore.", "Deuxième paragraphe."), partsOf(text))
-    }
-
-    @Test
-    fun rangesPointIntoOriginalText() {
-        val text = "  Bonjour à tous.   Comment allez-vous ?  \n\n  Bien.  "
-        val parts = TextSplitter.split(text, PartSize.TWO_THREE)
-        assertEquals(2, parts.size)
-        assertEquals("Bonjour à tous.   Comment allez-vous ?", text.substring(parts[0].start, parts[0].end))
-        assertEquals("Bien.", text.substring(parts[1].start, parts[1].end))
-        for (p in parts) for (s in p.sentences) assertTrue(s.start >= p.start && s.end <= p.end)
+        val text = "Erster Absatz. Noch ein Satz.\r\n \r\n\u00A0\nZweiter Absatz."
+        assertEquals(2, TextSplitter.paragraphs(text).size)
     }
 
     @Test
     fun emptyText() {
-        assertTrue(TextSplitter.split("", PartSize.TWO_THREE).isEmpty())
-        assertTrue(TextSplitter.split("\n\n   \n", PartSize.TWO_THREE).isEmpty())
-    }
-
-    @Test
-    fun speechChunksAtCommas() {
-        assertEquals(
-            listOf("Le matin,", "dès l'aube,", "je partirai ;", "note :", "fin."),
-            TextSplitter.speechChunks("Le matin, dès l'aube, je partirai ; note : fin.", true)
-        )
-        assertEquals(
-            listOf("Le matin, dès l'aube, je partirai."),
-            TextSplitter.speechChunks("Le matin,\n dès l'aube, je partirai.", false)
-        )
-        assertEquals(listOf("Il coûte 3,5 euros."), TextSplitter.speechChunks("Il coûte 3,5 euros.", true))
+        assertTrue(TextSplitter.paragraphs("").isEmpty())
+        assertTrue(TextSplitter.paragraphs("\n\n   \n").isEmpty())
     }
 }

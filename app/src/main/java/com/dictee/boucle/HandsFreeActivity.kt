@@ -17,8 +17,8 @@ import kotlin.math.abs
 
 /**
  * Mode mains libres : plein écran, écran toujours allumé, partie en cours en très gros.
- * Double tap sur l'écran : partie suivante ; triple tap : début de la partie, ou partie précédente
- * si la lecture vient de commencer (comme les taps au dos).
+ * Double tap sur l'écran : paragraphe suivant ; triple tap : début du paragraphe, ou paragraphe
+ * précédent si la lecture vient de commencer (comme les taps au dos).
  */
 class HandsFreeActivity : BaseActivity() {
 
@@ -93,7 +93,12 @@ class HandsFreeActivity : BaseActivity() {
             return
         }
         val index = prefs.partIndex.coerceIn(0, n - 1)
-        statusView.text = getString(R.string.status_format, index + 1, n, PlayerService.loopNumber)
+        val line = getString(R.string.status_format, index + 1, n, PlayerService.loopNumber)
+        statusView.text = when {
+            PlayerService.errorMessage != null -> line + "\n" + PlayerService.errorMessage
+            PlayerService.preparing -> line + "\n" + getString(R.string.preparing_voice)
+            else -> line
+        }
         val playing = PlayerService.playing
         playButton.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         playButton.contentDescription = getString(if (playing) R.string.pause else R.string.play)

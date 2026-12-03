@@ -16,6 +16,8 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -23,9 +25,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.speech.tts.Voice
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -33,17 +32,21 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.dictee.boucle.core.BackAction
 import com.dictee.boucle.core.TapDetector
-import com.dictee.boucle.core.backAction
 import com.dictee.boucle.core.TapGesture
-import com.dictee.boucle.core.TextSplitter
+import com.dictee.boucle.core.backAction
 import com.dictee.boucle.core.gestureFor
-import java.util.Locale
+import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
- * Service de premier plan (mediaPlayback) : lecture TTS en boucle de la partie en cours
- * et détection des taps au dos du téléphone, y compris écran éteint.
+ * Service de premier plan (mediaPlayback) : lecture en boucle de tout le texte avec une voix
+ * générée par OpenRouter, et détection des taps au dos du téléphone, y compris écran éteint.
+ *
+ * Le texte est lu paragraphe après paragraphe, sans interruption ; à la fin, une courte pause puis
+ * la lecture reprend au début. Chaque paragraphe est généré une seule fois puis rejoué depuis le cache.
  */
-class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListener {
+class PlayerService : Service(), SensorEventListener {
 
     interface Listener {
         fun onPlayerState() {}
@@ -60,6 +63,7 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
         const val ACTION_PREV = "com.dictee.boucle.PREV"
         const val ACTION_FIRST = "com.dictee.boucle.FIRST"
         const val ACTION_GOTO = "com.dictee.boucle.GOTO"
+
         /** Gestes (taps au dos ou sur l'écran mains libres) : relancent toujours la lecture. */
         const val ACTION_GESTURE_NEXT = "com.dictee.boucle.GESTURE_NEXT"
         const val ACTION_GESTURE_BACK = "com.dictee.boucle.GESTURE_BACK"
@@ -68,6 +72,7 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
         private const val CHANNEL_ID = "lecture"
         private const val NOTIF_ID = 1
         private const val IDLE_STOP_MS = 10 * 60 * 1000L
+        private const val MAX_RETRIES = 3
 
         private val mainHandler = Handler(Looper.getMainLooper())
         private val listeners = LinkedHashSet<Listener>()
@@ -75,20 +80,27 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
         var instance: PlayerService? = null
             private set
 
-        /** Lecture en cours ? */
+        /** Lecture en cours (y compris pendant la génération de la voix) ? */
         var playing = false
             private set
 
-        /** Numéro de la lecture de la partie en cours (1, 2, 3…). */
+        /** Numéro du tour de lecture du texte entier (1, 2, 3…). */
         var loopNumber = 1
             private set
 
-        /** Nombre d'écrans visibles qui ont besoin du service (lecture, mains libres, réglages). */
+        /** La voix du paragraphe en cours est en cours de génération. */
+        var preparing = false
+            private set
+
+        /** Dernière erreur à afficher (null si tout va bien). */
+        var errorMessage: String? = null
+            private set
+
         private var clients = 0
 
         /**
          * Pendant le réglage de sensibilité : la jauge est alimentée et les gestes sont affichés
-         * sans changer de partie.
+         * sans changer de paragraphe.
          */
         @Volatile
         var calibrating = false
@@ -138,15 +150,18 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
     }
 
     private lateinit var prefs: Prefs
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var ttsFailed = false
-    private var pendingStart = false
-    private var appliedVoice: String? = "\u0000"
+    private var player: MediaPlayer? = null
     private var generation = 0
+    private var retries = 0
 
-    /** Début (SystemClock.elapsedRealtime) de la lecture en cours de la partie. */
-    private var readingStartedAt = 0L
+    /** Génération du paragraphe à lire tout de suite. */
+    private val urgentExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+
+    /** Génération à l'avance des paragraphes suivants. */
+    private val prefetchExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+
+    @Volatile
+    private var prefetchGeneration = 0
 
     private var sensorManager: SensorManager? = null
     private var accelerometer: Sensor? = null
@@ -179,15 +194,27 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
     private var wakeLock: PowerManager.WakeLock? = null
     private var toast: Toast? = null
 
-    private val loopRunnable = Runnable { if (playing) enqueuePart(flush = true) }
+    private val restartLoopRunnable = Runnable { if (playing) playCurrent() }
+    private val retryRunnable = Runnable { if (playing) playCurrent() }
     private val idleStopRunnable = Runnable { if (!playing && clients == 0) stopEverything() }
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == Prefs.K_SENSITIVITY) {
-            val thr = prefs.tapThreshold
-            sensorHandler?.post { detector.threshold = thr }
+        when (key) {
+            Prefs.K_SENSITIVITY -> {
+                val thr = prefs.tapThreshold
+                sensorHandler?.post { detector.threshold = thr }
+            }
+            Prefs.K_SPEED -> applySpeed()
+            Prefs.K_CONTENT -> {
+                updateNotification()
+                notifyState()
+            }
+            Prefs.K_MODEL, Prefs.K_VOICE, Prefs.K_INSTRUCTIONS, Prefs.K_API_KEY -> {
+                errorMessage = null
+                if (playing) startPrefetch()
+                notifyState()
+            }
         }
-        if (key == Prefs.K_CONTENT || key == Prefs.K_PART_SIZE) updateNotification()
     }
 
     // ------------------------------------------------------------------ cycle de vie
@@ -211,8 +238,6 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
         }
         ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         screenReceiverRegistered = true
-
-        tts = TextToSpeech(applicationContext, this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -230,8 +255,11 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
 
     override fun onDestroy() {
         generation++
+        prefetchGeneration++
         playing = false
-        mainHandler.removeCallbacks(loopRunnable)
+        preparing = false
+        mainHandler.removeCallbacks(restartLoopRunnable)
+        mainHandler.removeCallbacks(retryRunnable)
         mainHandler.removeCallbacks(idleStopRunnable)
         prefs.sp.unregisterOnSharedPreferenceChangeListener(prefsListener)
         if (screenReceiverRegistered) {
@@ -240,9 +268,9 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
         }
         unregisterSensor()
         sensorThread?.quitSafely()
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
+        releasePlayer()
+        urgentExecutor.shutdownNow()
+        prefetchExecutor.shutdownNow()
         releaseWakeLock()
         instance = null
         notifyState()
@@ -290,29 +318,41 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
 
     fun play() {
         if (partCount() == 0) return
+        if (prefs.apiKey.isBlank()) {
+            errorMessage = getString(R.string.error_no_key)
+            showToast(errorMessage!!)
+            return
+        }
         playing = true
+        errorMessage = null
+        retries = 0
         acquireWakeLock()
-        startPart()
+        playCurrent()
+        startPrefetch()
     }
 
     fun pause() {
         playing = false
+        preparing = false
         generation++
-        pendingStart = false
-        mainHandler.removeCallbacks(loopRunnable)
-        tts?.stop()
+        prefetchGeneration++
+        mainHandler.removeCallbacks(restartLoopRunnable)
+        mainHandler.removeCallbacks(retryRunnable)
+        releasePlayer()
         releaseWakeLock()
     }
 
+    /** Paragraphe suivant (après le dernier : retour au premier, la boucle continue). */
     fun next() {
         val n = partCount()
         if (n == 0) return
         val i = currentIndex()
         if (i >= n - 1) {
-            showToast(getString(R.string.toast_last_part))
-            return
+            loopNumber++
+            goTo(0)
+        } else {
+            goTo(i + 1)
         }
-        goTo(i + 1)
     }
 
     fun previous() {
@@ -323,138 +363,217 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
         val n = partCount()
         if (n == 0) return
         prefs.partIndex = index.coerceIn(0, n - 1)
-        loopNumber = 1
-        if (playing) startPart()
+        retries = 0
+        if (playing) playCurrent()
     }
 
-    // ------------------------------------------------------------------ synthèse vocale
+    // ------------------------------------------------------------------ lecture
 
-    override fun onInit(status: Int) {
-        val t = tts
-        if (status != TextToSpeech.SUCCESS || t == null) {
-            ttsFailed = true
-            showToast(getString(R.string.tts_unavailable))
-            if (playing) pause()
-            handle("", -1)
-            return
-        }
-        ttsReady = true
-        t.setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-        )
-        val lang = t.setLanguage(Locale.FRANCE)
-        if (lang == TextToSpeech.LANG_MISSING_DATA || lang == TextToSpeech.LANG_NOT_SUPPORTED) {
-            showToast(getString(R.string.tts_no_french))
-        }
-        t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) = onUtteranceEnd(utteranceId)
+    private data class Voice(val model: com.dictee.boucle.core.TtsModel, val voice: String, val instructions: String, val key: String)
 
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) = onUtteranceEnd(utteranceId)
-            override fun onError(utteranceId: String?, errorCode: Int) = onUtteranceEnd(utteranceId)
-        })
-        if (pendingStart && playing) {
-            pendingStart = false
-            enqueuePart(flush = true, firstLoop = true)
-        }
-    }
+    private fun voiceSettings() = Voice(prefs.model, prefs.voice, prefs.instructions, prefs.apiKey)
 
-    /** Fin du dernier morceau de la partie : pause, puis nouvelle lecture. */
-    private fun onUtteranceEnd(id: String?) {
-        mainHandler.post {
-            if (playing && id == "g$generation:last") {
-                mainHandler.removeCallbacks(loopRunnable)
-                mainHandler.postDelayed(loopRunnable, prefs.loopPauseMs.toLong())
-            }
-        }
-    }
-
-    private fun startPart() {
+    /** Lit le paragraphe en cours : depuis le cache, ou après génération. */
+    private fun playCurrent() {
         generation++
-        mainHandler.removeCallbacks(loopRunnable)
-        loopNumber = 1
-        if (ttsReady) {
-            enqueuePart(flush = true, firstLoop = true)
-        } else if (ttsFailed) {
-            showToast(getString(R.string.tts_unavailable))
-            pause()
-        } else {
-            pendingStart = true
-        }
-    }
-
-    private fun enqueuePart(flush: Boolean, firstLoop: Boolean = false) {
-        val t = tts ?: return
-        if (!playing) return
+        val gen = generation
+        mainHandler.removeCallbacks(restartLoopRunnable)
+        mainHandler.removeCallbacks(retryRunnable)
+        releasePlayer()
         val doc = DocumentStore.get(this)
         if (doc.parts.isEmpty()) {
             pause()
-            notifyState()
+            publish()
             return
         }
-        if (!firstLoop && flush) {
-            // Nouvelle lecture de la même partie.
-            loopNumber++
-            updateNotification()
-            notifyState()
-        }
-        generation++
-        val gen = generation
-        readingStartedAt = SystemClock.elapsedRealtime()
-        acquireWakeLock() // renouvelé à chaque lecture : la boucle peut durer très longtemps
-        applyVoice(t)
-        t.setSpeechRate(prefs.rate)
-
-        val part = doc.parts[currentIndex()]
-        val commaOn = prefs.commaPauseEnabled
-        val commaMs = prefs.commaPauseMs.toLong()
-        val sentenceMs = prefs.sentencePauseMs.toLong()
-
-        // Liste des éléments : texte (String) ou silence (Long, en ms).
-        val items = ArrayList<Any>()
-        part.sentences.forEachIndexed { si, s ->
-            val chunks = TextSplitter.speechChunks(doc.plain.substring(s.start, s.end), commaOn)
-            chunks.forEachIndexed { ci, c ->
-                if (ci > 0 && commaMs > 0) items += commaMs
-                items += c
-            }
-            if (si < part.sentences.size - 1 && sentenceMs > 0) items += sentenceMs
-        }
-        val lastText = items.indexOfLast { it is String }
-        if (lastText < 0) {
-            mainHandler.postDelayed(loopRunnable, prefs.loopPauseMs.toLong().coerceAtLeast(500))
+        val index = currentIndex()
+        val text = doc.speechText(index)
+        val v = voiceSettings()
+        val cached = OpenRouterTts.cacheFile(this, v.model, v.voice, text, v.instructions)
+        if (cached.length() > 0) {
+            preparing = false
+            startPlayer(cached, gen)
+            publish()
             return
         }
-        var mode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-        for (k in 0..lastText) {
-            val item = items[k]
-            val id = if (k == lastText) "g$gen:last" else "g$gen:$k"
-            if (item is String) {
-                t.speak(item, mode, null, id)
-            } else {
-                t.playSilentUtterance(item as Long, mode, id)
+        preparing = true
+        publish()
+        val app = applicationContext
+        urgentExecutor.execute {
+            try {
+                val file = OpenRouterTts.audioFile(app, v.key, v.model, v.voice, text, v.instructions)
+                mainHandler.post {
+                    if (gen == generation && playing) {
+                        preparing = false
+                        errorMessage = null
+                        retries = 0
+                        startPlayer(file, gen)
+                        publish()
+                    }
+                }
+            } catch (e: TtsException) {
+                mainHandler.post { if (gen == generation && playing) onSynthesisError(e) }
             }
-            mode = TextToSpeech.QUEUE_ADD
         }
     }
 
-    private fun applyVoice(t: TextToSpeech) {
-        val wanted = prefs.voiceName
-        if (wanted == appliedVoice) return
-        appliedVoice = wanted
-        var voice: Voice? = null
-        if (wanted != null) {
-            voice = try {
-                t.voices?.firstOrNull { it.name == wanted }
-            } catch (e: Exception) {
-                null
+    private fun onSynthesisError(e: TtsException) {
+        preparing = false
+        errorMessage = e.message
+        if (e.retryable && retries < MAX_RETRIES) {
+            retries++
+            mainHandler.postDelayed(retryRunnable, 5000L * retries)
+        } else {
+            showToast(e.message ?: getString(R.string.error_generic))
+            pause()
+        }
+        publish()
+    }
+
+    private fun startPlayer(file: File, gen: Int) {
+        try {
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+            mp.setDataSource(file.path)
+            mp.setOnCompletionListener { if (gen == generation) onPartFinished() }
+            mp.setOnErrorListener { _, _, _ ->
+                if (gen == generation) {
+                    // Fichier illisible : on le supprime pour le regénérer.
+                    file.delete()
+                    mainHandler.postDelayed(retryRunnable, 1000)
+                }
+                true
+            }
+            mp.prepare()
+            player = mp
+            mp.start()
+            applySpeed()
+            acquireWakeLock() // renouvelé régulièrement : la boucle peut durer très longtemps
+        } catch (e: Exception) {
+            file.delete()
+            releasePlayer()
+            onSynthesisError(TtsException(getString(R.string.error_audio), true))
+        }
+    }
+
+    private fun applySpeed() {
+        val mp = player ?: return
+        try {
+            if (mp.isPlaying) mp.playbackParams = PlaybackParams().setSpeed(prefs.speed)
+        } catch (e: Exception) {
+            // Vitesse non prise en charge par ce téléphone : lecture à vitesse normale.
+        }
+    }
+
+    /** Fin d'un paragraphe : le suivant enchaîne ; après le dernier, pause puis retour au début. */
+    private fun onPartFinished() {
+        val n = partCount()
+        if (n == 0) {
+            pause()
+            publish()
+            return
+        }
+        val i = currentIndex()
+        if (i < n - 1) {
+            prefs.partIndex = i + 1
+            playCurrent()
+        } else {
+            releasePlayer()
+            loopNumber++
+            prefs.partIndex = 0
+            publish()
+            mainHandler.postDelayed(restartLoopRunnable, prefs.loopPauseMs.toLong())
+        }
+    }
+
+    /** Génère à l'avance tous les paragraphes (à partir du suivant), une seule fois chacun. */
+    private fun startPrefetch() {
+        prefetchGeneration++
+        val pg = prefetchGeneration
+        val doc = DocumentStore.get(this)
+        val n = doc.parts.size
+        if (n <= 1) return
+        val start = currentIndex()
+        val order = (1 until n).map { (start + it) % n }
+        val texts = order.map { doc.speechText(it) }
+        val v = voiceSettings()
+        val app = applicationContext
+        prefetchExecutor.execute {
+            for (t in texts) {
+                if (pg != prefetchGeneration) return@execute
+                try {
+                    OpenRouterTts.audioFile(app, v.key, v.model, v.voice, t, v.instructions)
+                } catch (e: TtsException) {
+                    if (!e.retryable) return@execute
+                }
             }
         }
-        if (voice != null) t.voice = voice else t.setLanguage(Locale.FRANCE)
+    }
+
+    private fun releasePlayer() {
+        player?.let {
+            try {
+                it.setOnCompletionListener(null)
+                it.setOnErrorListener(null)
+                it.stop()
+            } catch (e: Exception) {
+            }
+            it.release()
+        }
+        player = null
+    }
+
+    /** Position dans le paragraphe en cours (ms d'audio). */
+    private fun positionMs(): Long = try {
+        player?.currentPosition?.toLong() ?: 0L
+    } catch (e: Exception) {
+        0L
+    }
+
+    private fun publish() {
+        updateNotification()
+        notifyState()
+    }
+
+    // ------------------------------------------------------------------ gestes
+
+    /** Double tap : paragraphe suivant, et la lecture continue (ou reprend) en boucle. */
+    fun gestureNext() {
+        if (partCount() == 0) return
+        next()
+        showToast(getString(R.string.toast_next))
+        if (!playing) play()
+    }
+
+    /**
+     * Triple tap, comme Spotify : début du paragraphe en cours, ou paragraphe précédent si la
+     * lecture du paragraphe vient de commencer (moins de 3 s). Réglage possible : début du texte.
+     */
+    fun gestureBack() {
+        if (partCount() == 0) return
+        if (prefs.tripleGoesToFirst) {
+            goTo(0)
+            showToast(getString(R.string.toast_first))
+        } else {
+            val elapsed = if (player != null) (positionMs() / prefs.speed).toLong() else Long.MAX_VALUE
+            when (backAction(currentIndex(), elapsed, playing)) {
+                BackAction.RESTART_PART -> {
+                    if (playing) playCurrent()
+                    showToast(getString(R.string.toast_restart))
+                }
+                BackAction.PREVIOUS_PART -> {
+                    previous()
+                    showToast(getString(R.string.toast_previous))
+                }
+            }
+        }
+        if (!playing) play()
     }
 
     // ------------------------------------------------------------------ taps au dos
@@ -508,48 +627,7 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
             TapGesture.NONE -> return
         }
         updateLifecycle()
-        updateNotification()
-        notifyState()
-    }
-
-    /** Double tap : partie suivante, et la lecture continue (ou reprend) en boucle. */
-    fun gestureNext() {
-        val n = partCount()
-        if (n == 0) return
-        val before = currentIndex()
-        if (before < n - 1) {
-            goTo(before + 1)
-            showToast(getString(R.string.toast_next))
-        } else {
-            showToast(getString(R.string.toast_last_part))
-        }
-        if (!playing) play()
-    }
-
-    /**
-     * Triple tap, comme Spotify : début de la partie en cours, ou partie précédente si la lecture
-     * vient de commencer (moins de 3 s). Réglage possible : retour au début du texte.
-     */
-    fun gestureBack() {
-        if (partCount() == 0) return
-        if (prefs.tripleGoesToFirst) {
-            goTo(0)
-            showToast(getString(R.string.toast_first))
-        } else {
-            val since = SystemClock.elapsedRealtime() - readingStartedAt
-            when (backAction(currentIndex(), since, playing)) {
-                BackAction.RESTART_PART -> {
-                    loopNumber = 1
-                    if (playing) startPart()
-                    showToast(getString(R.string.toast_restart))
-                }
-                BackAction.PREVIOUS_PART -> {
-                    previous()
-                    showToast(getString(R.string.toast_previous))
-                }
-            }
-        }
-        if (!playing) play()
+        publish()
     }
 
     // ------------------------------------------------------------------ notification
@@ -576,21 +654,31 @@ class PlayerService : Service(), TextToSpeech.OnInitListener, SensorEventListene
         )
     }
 
+    /** Texte d'état : « Paragraphe 3 / 12 · lecture n° 2 ». */
+    fun statusLine(): String {
+        val n = partCount()
+        return if (n == 0) getString(R.string.no_parts)
+        else getString(R.string.status_format, currentIndex() + 1, n, loopNumber)
+    }
+
     private fun buildNotification(): Notification {
         val doc = DocumentStore.get(this)
         val n = doc.parts.size
-        val text = if (n == 0) getString(R.string.no_parts)
-        else getString(R.string.status_format, currentIndex() + 1, n, loopNumber)
         val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, ReaderActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val preview = if (n == 0) "" else doc.partText(currentIndex()).replace(Regex("\\s+"), " ")
+        val detail = when {
+            errorMessage != null -> errorMessage!!
+            preparing -> getString(R.string.preparing_voice)
+            n == 0 -> ""
+            else -> doc.partText(currentIndex()).replace(Regex("\\s+"), " ")
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(text)
-            .setContentText(preview)
+            .setContentTitle(statusLine())
+            .setContentText(detail)
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .setSilent(true)

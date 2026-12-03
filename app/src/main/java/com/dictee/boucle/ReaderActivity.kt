@@ -83,6 +83,17 @@ class ReaderActivity : BaseActivity() {
      */
     private fun onPlayPressed() {
         val starting = !PlayerService.playing
+        if (starting && prefs.apiKey.isBlank()) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.need_key_title)
+                .setMessage(R.string.need_key_message)
+                .setPositiveButton(R.string.open_settings) { _, _ ->
+                    startActivity(Intent(this, SettingsActivity::class.java))
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+            return
+        }
         cmd(PlayerService.ACTION_TOGGLE)
         if (starting && !prefs.askedBattery && !Battery.isIgnoringOptimizations(this)) {
             prefs.askedBattery = true
@@ -102,7 +113,12 @@ class ReaderActivity : BaseActivity() {
         val index = prefs.partIndex.coerceIn(0, n - 1)
         val part = d.parts[index]
 
-        status.text = getString(R.string.status_format, index + 1, n, PlayerService.loopNumber)
+        val line = getString(R.string.status_format, index + 1, n, PlayerService.loopNumber)
+        status.text = when {
+            PlayerService.errorMessage != null -> line + "\n" + PlayerService.errorMessage
+            PlayerService.preparing -> line + "\n" + getString(R.string.preparing_voice)
+            else -> line
+        }
         val playing = PlayerService.playing
         btnPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         btnPlay.contentDescription = getString(if (playing) R.string.pause else R.string.play)

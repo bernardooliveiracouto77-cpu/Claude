@@ -10,16 +10,15 @@ import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.ImageSpan
 import com.dictee.boucle.core.Part
-import com.dictee.boucle.core.PartSize
+import com.dictee.boucle.core.TextChunker
 import com.dictee.boucle.core.TextSplitter
 
-/** Texte mis en forme + découpage, partagé par les écrans et le service. */
+/** Texte mis en forme + paragraphes à lire, partagés par les écrans et le service. */
 object DocumentStore {
 
     class Doc(
         val content: String,
         val isHtml: Boolean,
-        val size: PartSize,
         val spanned: Spanned,
         val plain: String,
         val parts: List<Part>
@@ -27,6 +26,12 @@ object DocumentStore {
         fun partText(i: Int): String {
             val p = parts.getOrNull(i) ?: return ""
             return plain.substring(p.start, p.end)
+        }
+
+        /** Texte envoyé à la voix pour le paragraphe [i]. */
+        fun speechText(i: Int): String {
+            val p = parts.getOrNull(i) ?: return ""
+            return TextChunker.speechText(plain, p)
         }
 
         /** Partie contenant (ou suivant) la position [offset] du texte. */
@@ -45,13 +50,12 @@ object DocumentStore {
         val prefs = Prefs(context)
         val content = prefs.content
         val isHtml = prefs.isHtml
-        val size = prefs.partSize
         cached?.let { c ->
-            if (c.isHtml == isHtml && c.size == size && c.content == content) return c
+            if (c.isHtml == isHtml && c.content == content) return c
         }
         val spanned: Spanned = if (isHtml) fromHtml(content) else SpannableString(content)
         val plain = spanned.toString()
-        val doc = Doc(content, isHtml, size, spanned, plain, TextSplitter.split(plain, size))
+        val doc = Doc(content, isHtml, spanned, plain, TextChunker.chunks(plain))
         cached = doc
         return doc
     }

@@ -12,128 +12,74 @@
         android:paddingEnd="18dp"
         android:paddingBottom="32dp">
 
-        <TextView
-            style="@style/Dictee.SectionTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/section_parts" />
+        <TextView style="@style/Dictee.SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/section_voice" />
 
-        <RadioGroup
-            android:id="@+id/sizeGroup"
+        <TextView style="@style/Dictee.Label" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/api_key" />
+        <EditText
+            android:id="@+id/apiKey"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <RadioButton android:id="@+id/size1" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/size_1" android:textColor="@color/ink" android:textSize="16sp" />
-            <RadioButton android:id="@+id/size2" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/size_2" android:textColor="@color/ink" android:textSize="16sp" />
-            <RadioButton android:id="@+id/size23" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/size_2_3" android:textColor="@color/ink" android:textSize="16sp" />
-            <RadioButton android:id="@+id/size34" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/size_3_4" android:textColor="@color/ink" android:textSize="16sp" />
-        </RadioGroup>
-
-        <TextView
-            style="@style/Dictee.SectionTitle"
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/section_voice" />
+            android:minHeight="48dp"
+            android:hint="@string/api_key_hint"
+            android:importantForAutofill="no"
+            android:inputType="textPassword"
+            android:singleLine="true"
+            android:textColor="@color/ink"
+            android:textColorHint="@color/ink_soft"
+            android:textSize="16sp" />
+        <CheckBox android:id="@+id/showKey" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/show_key" android:textColor="@color/ink" android:textSize="15sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/api_key_help" android:textColor="@color/ink_soft" android:textSize="14sp" />
+
+        <TextView style="@style/Dictee.Label" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/model" />
+        <Spinner android:id="@+id/modelSpinner" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
+
+        <TextView style="@style/Dictee.Label" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/voice" />
+        <Spinner android:id="@+id/voiceSpinner" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
+
+        <TextView android:id="@+id/instructionsLabel" style="@style/Dictee.Label" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/instructions" />
+        <EditText
+            android:id="@+id/instructions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top|start"
+            android:importantForAutofill="no"
+            android:inputType="textMultiLine|textCapSentences"
+            android:minLines="3"
+            android:textColor="@color/ink"
+            android:textSize="15sp" />
+        <TextView android:id="@+id/instructionsHelp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/instructions_help" android:textColor="@color/ink_soft" android:textSize="14sp" />
+        <Button android:id="@+id/instructionsReset" style="@style/Dictee.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/instructions_reset" />
 
         <TextView android:id="@+id/speedLabel" style="@style/Dictee.Label" android:layout_width="match_parent" android:layout_height="wrap_content" />
         <SeekBar android:id="@+id/speedBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
 
-        <TextView android:id="@+id/sentencePauseLabel" style="@style/Dictee.Label" android:layout_width="match_parent" android:layout_height="wrap_content" />
-        <SeekBar android:id="@+id/sentencePauseBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
-
-        <CheckBox
-            android:id="@+id/commaCheck"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:minHeight="48dp"
-            android:text="@string/comma_pause"
-            android:textColor="@color/ink"
-            android:textSize="16sp" />
-
-        <TextView android:id="@+id/commaPauseLabel" style="@style/Dictee.Label" android:layout_width="match_parent" android:layout_height="wrap_content" />
-        <SeekBar android:id="@+id/commaPauseBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
-
         <TextView android:id="@+id/loopPauseLabel" style="@style/Dictee.Label" android:layout_width="match_parent" android:layout_height="wrap_content" />
         <SeekBar android:id="@+id/loopPauseBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
 
-        <TextView style="@style/Dictee.Label" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/voice" />
-        <Spinner
-            android:id="@+id/voiceSpinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp" />
+        <Button android:id="@+id/testVoice" style="@style/Dictee.Button.Primary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/test_voice" />
+        <TextView android:id="@+id/testStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="@color/ink" android:textSize="14sp" />
 
-        <Button
-            android:id="@+id/testVoice"
-            style="@style/Dictee.Button"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="@string/test_voice" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="@string/cost_help" android:textColor="@color/ink_soft" android:textSize="14sp" />
+        <Button android:id="@+id/clearCache" style="@style/Dictee.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/clear_cache" />
 
-        <TextView
-            style="@style/Dictee.SectionTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/section_taps" />
+        <TextView style="@style/Dictee.SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/section_taps" />
 
         <TextView android:id="@+id/sensitivityLabel" style="@style/Dictee.Label" android:layout_width="match_parent" android:layout_height="wrap_content" />
         <SeekBar android:id="@+id/sensitivityBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
 
-        <com.dictee.boucle.TapGaugeView
-            android:id="@+id/gauge"
-            android:layout_width="match_parent"
-            android:layout_height="40dp"
-            android:layout_marginTop="8dp" />
+        <com.dictee.boucle.TapGaugeView android:id="@+id/gauge" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="8dp" />
 
-        <TextView
-            android:id="@+id/lastTap"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/last_tap_none"
-            android:textColor="@color/ink"
-            android:textSize="17sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/gauge_help"
-            android:textColor="@color/ink_soft"
-            android:textSize="14sp" />
+        <TextView android:id="@+id/lastTap" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/last_tap_none" android:textColor="@color/ink" android:textSize="17sp" android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/gauge_help" android:textColor="@color/ink_soft" android:textSize="14sp" />
 
         <TextView style="@style/Dictee.Label" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/triple_action" />
-        <RadioGroup
-            android:id="@+id/tripleGroup"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
+        <RadioGroup android:id="@+id/tripleGroup" android:layout_width="match_parent" android:layout_height="wrap_content">
             <RadioButton android:id="@+id/triplePrev" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/triple_previous" android:textColor="@color/ink" android:textSize="16sp" />
             <RadioButton android:id="@+id/tripleFirst" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/triple_first" android:textColor="@color/ink" android:textSize="16sp" />
         </RadioGroup>
 
-        <TextView
-            style="@style/Dictee.SectionTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/section_screen_off" />
-
-        <TextView
-            android:id="@+id/batteryStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="@color/ink"
-            android:textSize="15sp" />
-
-        <Button
-            android:id="@+id/batteryButton"
-            style="@style/Dictee.Button"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="@string/battery_button" />
+        <TextView style="@style/Dictee.SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/section_screen_off" />
+        <TextView android:id="@+id/batteryStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/ink" android:textSize="15sp" />
+        <Button android:id="@+id/batteryButton" style="@style/Dictee.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="@string/battery_button" />
     </LinearLayout>
 </ScrollView>
