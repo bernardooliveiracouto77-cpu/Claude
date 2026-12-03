@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prof2Maths</title>
+<meta name="description" content="Prof2Maths — Les DS de mathématiques de Première spécialité, avec sujets et corrigés.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --paper: #ffffff;
+    --ink: #1d2433;
+    --muted: #667085;
+    --line: #e4e0d6;
+    --accent: #2f5bea;
+    --accent-soft: #e8eeff;
+    --ok: #1f9d63;
+    --ok-soft: #e3f6ec;
+    --lock: #9aa1ad;
+    --shadow: 0 1px 2px rgba(20,25,40,.06), 0 8px 24px rgba(20,25,40,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Inter", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 28px 28px;
+    background-position: -1px -1px;
+  }
+  a { color: inherit; }
+
+  /* En-tête */
+  header {
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .nav {
+    max-width: 1100px; margin: 0 auto; padding: 14px 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .logo {
+    font-family: "Fraunces", Georgia, serif; font-weight: 800; font-size: 1.6rem;
+    text-decoration: none; letter-spacing: -.02em;
+  }
+  .logo span { color: var(--accent); }
+  .nav-links { display: flex; gap: 20px; font-size: .95rem; }
+  .nav-links a { text-decoration: none; color: var(--muted); }
+  .nav-links a:hover { color: var(--ink); }
+
+  /* Bandeau */
+  .hero {
+    max-width: 1100px; margin: 0 auto; padding: 64px 20px 40px;
+  }
+  .tag {
+    display: inline-block; background: var(--accent-soft); color: var(--accent);
+    font-weight: 600; font-size: .8rem; padding: 4px 10px; border-radius: 99px;
+    text-transform: uppercase; letter-spacing: .05em;
+  }
+  .hero h1 {
+    font-family: "Fraunces", Georgia, serif; font-weight: 800;
+    font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: 1.1; margin: 16px 0;
+    letter-spacing: -.02em; max-width: 16ch;
+  }
+  .hero p { color: var(--muted); font-size: 1.1rem; max-width: 56ch; }
+  .stats { display: flex; gap: 28px; margin-top: 28px; flex-wrap: wrap; }
+  .stat b { font-family: "Fraunces", serif; font-size: 1.8rem; display: block; }
+  .stat small { color: var(--muted); }
+
+  /* Filtres */
+  main { max-width: 1100px; margin: 0 auto; padding: 0 20px 64px; }
+  .toolbar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 12px; flex-wrap: wrap; margin-bottom: 20px;
+  }
+  .toolbar h2 { font-family: "Fraunces", serif; font-size: 1.6rem; }
+  .filters { display: flex; gap: 6px; background: var(--paper); padding: 4px; border-radius: 10px; border: 1px solid var(--line); }
+  .filters button {
+    border: 0; background: transparent; font: inherit; font-size: .9rem;
+    padding: 6px 12px; border-radius: 7px; cursor: pointer; color: var(--muted);
+  }
+  .filters button.active { background: var(--ink); color: #fff; }
+
+  /* Grille des DS */
+  .grid {
+    display: grid; gap: 18px;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  }
+  .card {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+    padding: 20px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; gap: 10px; position: relative;
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .card .num {
+    font-family: "Fraunces", serif; font-weight: 800; font-size: 2.4rem;
+    color: var(--accent); line-height: 1;
+  }
+  .card h3 { font-size: 1.1rem; }
+  .card p { color: var(--muted); font-size: .9rem; flex: 1; }
+  .badge {
+    position: absolute; top: 16px; right: 16px; font-size: .75rem; font-weight: 600;
+    padding: 3px 9px; border-radius: 99px;
+  }
+  .open .badge { background: var(--ok-soft); color: var(--ok); }
+  .open:hover { transform: translateY(-3px); box-shadow: 0 12px 32px rgba(20,25,40,.12); }
+  .actions { display: flex; gap: 8px; }
+  .btn {
+    flex: 1; text-align: center; text-decoration: none; font-weight: 600; font-size: .9rem;
+    padding: 9px 12px; border-radius: 9px; border: 1px solid var(--ink); cursor: pointer;
+    background: var(--paper); color: var(--ink); font-family: inherit;
+  }
+  .btn.primary { background: var(--ink); color: #fff; }
+  .btn:hover { opacity: .85; }
+
+  .locked { background: #fbfaf7; cursor: pointer; }
+  .locked .num, .locked h3, .locked p { filter: blur(.4px); opacity: .55; }
+  .locked .num { color: var(--lock); }
+  .locked .badge { background: #eceae4; color: var(--muted); }
+  .locked .btn { border-color: var(--line); color: var(--lock); background: transparent; }
+  .lock-ico { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+
+  /* Fenêtre modale */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(15,20,30,.5);
+    display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+  }
+  .modal-bg.show { display: flex; }
+  .modal {
+    background: var(--paper); border-radius: 16px; padding: 28px; max-width: 400px; width: 100%;
+    text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.25);
+  }
+  .modal .big { font-size: 2.5rem; }
+  .modal h3 { font-family: "Fraunces", serif; font-size: 1.4rem; margin: 8px 0; }
+  .modal p { color: var(--muted); margin-bottom: 20px; }
+
+  footer {
+    border-top: 1px solid var(--line); background: var(--paper);
+    text-align: center; padding: 24px 20px; color: var(--muted); font-size: .9rem;
+  }
+
+  @media (max-width: 560px) {
+    .nav-links { display: none; }
+    .hero { padding-top: 40px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <nav class="nav">
+    <a href="#" class="logo">Prof2<span>Maths</span></a>
+    <div class="nav-links">
+      <a href="#ds">Les DS</a>
+      <a href="#apropos">À propos</a>
+    </div>
+  </nav>
+</header>
+
+<section class="hero">
+  <span class="tag">Première · Spécialité maths</span>
+  <h1>Tous les DS de Première, au même endroit.</h1>
+  <p>Entraîne-toi avec de vrais devoirs surveillés, chapitre par chapitre, avec leurs corrigés détaillés. De nouveaux DS sont débloqués au fil de l'année.</p>
+  <div class="stats">
+    <div class="stat"><b id="stat-total">0</b><small>DS au programme</small></div>
+    <div class="stat"><b id="stat-open">0</b><small>disponibles</small></div>
+  </div>
+</section>
+
+<main id="ds">
+  <div class="toolbar">
+    <h2>Les devoirs surveillés</h2>
+    <div class="filters" role="tablist">
+      <button class="active" data-filter="all">Tous</button>
+      <button data-filter="open">Disponibles</button>
+      <button data-filter="locked">Bloqués</button>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<footer id="apropos">
+  <p><strong>Prof2Maths</strong> — DS de mathématiques de Première spécialité.</p>
+  <p>© <span id="year"></span> Prof2Maths</p>
+</footer>
+
+<div class="modal-bg" id="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="big">🔒</div>
+    <h3 id="modal-title">DS bloqué</h3>
+    <p id="modal-text">Ce DS n'est pas encore disponible.</p>
+    <button class="btn primary" id="modal-close">J'ai compris</button>
+  </div>
+</div>
+
+<script>
+  // Liste des DS — passer "open: true" pour débloquer un DS.
+  // Les documents vont dans le dossier "documents/".
+  const DS = [
+    { titre: "Suites numériques", desc: "Suites arithmétiques et géométriques, sens de variation, sommes de termes.", open: true,
+      sujet: "documents/ds-suites-sujet.pdf", corrige: "documents/ds-suites-corrige.pdf" },
+    { titre: "Polynômes du second degré", desc: "Forme canonique, discriminant, racines, signe et factorisation.", open: true,
+      sujet: "documents/ds-second-degre-sujet.pdf", corrige: "documents/ds-second-degre-corrige.pdf" },
+    { titre: "Dérivation", desc: "Nombre dérivé, tangente, fonctions dérivées usuelles et opérations." },
+    { titre: "Variations et extremums", desc: "Lien signe de la dérivée / variations, tableaux de variations, optimisation." },
+    { titre: "Fonction exponentielle", desc: "Définition, propriétés algébriques, étude de fonctions." },
+    { titre: "Trigonométrie", desc: "Cercle trigonométrique, radians, cosinus et sinus, fonctions trigonométriques." },
+    { titre: "Produit scalaire", desc: "Définitions, propriétés, Al-Kashi, orthogonalité." },
+    { titre: "Géométrie repérée", desc: "Équations de droites et de cercles, vecteur normal, projeté orthogonal." },
+    { titre: "Probabilités conditionnelles", desc: "Arbres pondérés, formule des probabilités totales, indépendance." },
+    { titre: "Variables aléatoires", desc: "Loi de probabilité, espérance, variance et écart type." },
+  ];
+
+  const lockSvg = '<svg class="lock-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const grid = document.getElementById("grid");
+
+  DS.forEach((ds, i) => {
+    const n = String(i + 1).padStart(2, "0");
+    const card = document.createElement("article");
+    card.className = "card " + (ds.open ? "open" : "locked");
+    card.dataset.state = ds.open ? "open" : "locked";
+    card.innerHTML = ds.open
+      ? `<span class="badge">Disponible</span>
+         <div class="num">${n}</div>
+         <h3>DS — ${ds.titre}</h3>
+         <p>${ds.desc}</p>
+         <div class="actions">
+           <a class="btn primary" href="${ds.sujet}" target="_blank" rel="noopener">Sujet</a>
+           <a class="btn" href="${ds.corrige}" target="_blank" rel="noopener">Corrigé</a>
+         </div>`
+      : `<span class="badge">${lockSvg}Bloqué</span>
+         <div class="num">${n}</div>
+         <h3>DS — ${ds.titre}</h3>
+         <p>${ds.desc}</p>
+         <div class="actions"><button class="btn">${lockSvg}Bientôt disponible</button></div>`;
+    if (!ds.open) {
+      card.addEventListener("click", () => openModal(ds.titre));
+    }
+    grid.appendChild(card);
+  });
+
+  document.getElementById("stat-total").textContent = DS.length;
+  document.getElementById("stat-open").textContent = DS.filter(d => d.open).length;
+  document.getElementById("year").textContent = new Date().getFullYear();
+
+  // Filtres
+  document.querySelectorAll(".filters button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".filters button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const f = btn.dataset.filter;
+      grid.querySelectorAll(".card").forEach(c => {
+        c.style.display = (f === "all" || c.dataset.state === f) ? "" : "none";
+      });
+    });
+  });
+
+  // Modale
+  const modal = document.getElementById("modal");
+  function openModal(titre) {
+    document.getElementById("modal-text").textContent =
+      `Le DS « ${titre} » est bloqué pour le moment. Il sera débloqué plus tard dans l'année.`;
+    modal.classList.add("show");
+  }
+  document.getElementById("modal-close").addEventListener("click", () => modal.classList.remove("show"));
+  modal.addEventListener("click", e => { if (e.target === modal) modal.classList.remove("show"); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") modal.classList.remove("show"); });
+</script>
+</body>
+</html>
