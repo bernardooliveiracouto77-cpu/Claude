@@ -33,7 +33,9 @@ jobs:
         run: gradle assembleDebug --stacktrace --no-daemon
 
       - name: Renommer l'APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk "dictee-en-boucle-${{ github.run_number }}.apk"
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "dictee-en-boucle-${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk dictee-en-boucle.apk
 
       - name: Envoyer l'APK (artefact)
         uses: actions/upload-artifact@v4
@@ -58,5 +60,9 @@ jobs:
           body: |
             APK de « Dictée en boucle » (branche ${{ github.ref_name }}, commit ${{ github.sha }}).
             Sur le téléphone : touchez le fichier .apk ci-dessous pour le télécharger, puis ouvrez-le pour l'installer.
-          files: dictee-en-boucle-${{ github.run_number }}.apk
+            Lien direct, toujours vers la dernière version :
+            https://github.com/${{ github.repository }}/releases/latest/download/dictee-en-boucle.apk
+          files: |
+            dictee-en-boucle-${{ github.run_number }}.apk
+            dictee-en-boucle.apk
           make_latest: "true"
