@@ -45,7 +45,7 @@ fun loadPhoto(context: Context, name: String): Photo? {
     val bmp = runCatching {
         context.assets.open("photos/$name.jpg").use { BitmapFactory.decodeStream(it) }
     }.getOrNull() ?: return null
-    val photo = Photo(bmp.asImageBitmap(), Color(bmp.getPixel(3, 3)))
+    val photo = Photo(bmp.asImageBitmap(), Color.White)
     cache.put(name, photo)
     return photo
 }
@@ -60,7 +60,7 @@ fun rememberPhoto(name: String): Photo? {
 @Composable
 fun WatchPhoto(name: String, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit, description: String? = null) {
     val photo = rememberPhoto(name)
-    Box(modifier.background(photo?.background ?: Palette.Grege), contentAlignment = Alignment.Center) {
+    Box(modifier.background(Palette.Blanc), contentAlignment = Alignment.Center) {
         if (photo != null) Image(photo.bitmap, description, Modifier.fillMaxSize(), contentScale = contentScale)
     }
 }

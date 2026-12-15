@@ -112,6 +112,25 @@ object Catalog {
             photos = listOf("patek-5270p", "patek-5270p-back"),
         ),
 
+        Watch(
+            id = "patek-6300g", brand = PATEK, collection = "Grandes Complications", name = "Grandmaster Chime",
+            reference = "6300G-010", caseInfo = "47,7 mm · or gris", price = 2_700_000, officialPrice = false,
+            description = "La montre-bracelet la plus compliquée de Patek Philippe : vingt complications réparties sur un boîtier réversible " +
+                "en or gris, côté heures et côté calendrier. Cinq modes de sonnerie, dont deux brevets mondiaux, et la première grande sonnerie " +
+                "inscrite à la collection courante de la manufacture.",
+            specs = specs(
+                "Boîtier" to "Or gris 18 carats, réversible, décor clous de Paris",
+                "Diamètre" to "47,7 mm",
+                "Mouvement" to "Mécanique à remontage manuel, 20 complications",
+                "Calibre" to "300 GS AL 36-750 QIS FUS IRM",
+                "Cadran" to "Bleu, côté heures et côté calendrier",
+                "Bracelet" to "Alligator bleu marine",
+                "Fonctions" to "Grande et petite sonnerie, répétition minutes, réveil à sonnerie, répétition de la date, quantième perpétuel instantané, année à quatre chiffres, phases de lune, second fuseau horaire",
+            ),
+            photos = listOf("patek-6300g", "patek-6300g-back"),
+            onRequest = true,
+        ),
+
         // ——— Audemars Piguet ———
         Watch(
             id = "ap-16202st", brand = AP, collection = "Royal Oak", name = "« Jumbo » Extra-plat",
@@ -408,6 +427,24 @@ object Catalog {
                 "Fonctions" to "Heures, minutes, tourbillon",
             ),
             photos = listOf("vc-tourbillon-joaillerie"),
+            onRequest = true,
+        ),
+        Watch(
+            id = "vc-celestia", brand = VC, collection = "Les Cabinotiers", name = "Celestia Astronomical Grand Complication 3600",
+            reference = null, caseInfo = "45 mm · or blanc", price = 1_500_000, officialPrice = false,
+            description = "Pièce unique des Cabinotiers, l'atelier des commandes spéciales de la maison. Vingt-trois complications " +
+                "consacrées au temps civil, solaire et sidéral, animées par un calibre manuel offrant trois semaines de réserve de marche.",
+            specs = specs(
+                "Boîtier" to "Or blanc 18 carats",
+                "Diamètre" to "45 mm",
+                "Mouvement" to "Mécanique à remontage manuel, 514 composants",
+                "Calibre" to "3600",
+                "Réserve de marche" to "Trois semaines",
+                "Cadran" to "Anthracite, indications astronomiques",
+                "Bracelet" to "Alligator noir",
+                "Fonctions" to "23 complications : quantième perpétuel, équation du temps, lever et coucher du soleil, phases et âge de la lune, marées, carte du ciel",
+            ),
+            photos = listOf("vc-celestia"),
             onRequest = true,
         ),
     )

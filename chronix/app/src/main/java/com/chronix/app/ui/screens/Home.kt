@@ -66,12 +66,12 @@ fun HomeScreen(store: Store, nav: NavHostController) {
             item {
                 Spacer(Modifier.height(64.dp))
                 Editorial(
-                    photo = "vc-grande-complication", ratio = 1.5f,
-                    label = "Vacheron Constantin",
-                    title = "Les pièces d'exception",
-                    text = "Grandes complications et séries confidentielles se présentent en salon privé, sur rendez-vous.",
-                    link = "Voir les pièces sur demande",
-                ) { nav.navigate(Routes.catalog("sort:desc")) }
+                    photo = "vc-celestia", ratio = 0.8f,
+                    label = "Pièces d'exception · Vacheron Constantin",
+                    title = "Les Cabinotiers\nCelestia",
+                    text = "Vingt-trois complications astronomiques et trois semaines de réserve de marche. Présentée en salon privé, sur rendez-vous.",
+                    link = "Découvrir",
+                ) { nav.navigate(Routes.detail("vc-celestia")) }
             }
             item { Spacer(Modifier.height(64.dp)); BrandSection(store, nav, AP) }
             item { Spacer(Modifier.height(64.dp)); BrandSection(store, nav, VC) }
