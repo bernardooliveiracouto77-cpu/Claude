@@ -28,12 +28,14 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -64,12 +66,12 @@ import androidx.navigation.NavHostController
 import com.chronix.app.data.Store
 import com.chronix.app.data.formatPrice
 import com.chronix.app.ui.Routes
-import com.chronix.app.ui.components.GoldButton
-import com.chronix.app.ui.components.GoldRule
+import com.chronix.app.ui.components.BlackButton
 import com.chronix.app.ui.components.Hairline
-import com.chronix.app.ui.components.OutlineButton
-import com.chronix.app.ui.components.Overline
-import com.chronix.app.ui.goTab
+import com.chronix.app.ui.components.Label
+import com.chronix.app.ui.components.LineButton
+import com.chronix.app.ui.components.plainClick
+import com.chronix.app.ui.goTop
 import com.chronix.app.ui.theme.Palette
 import com.chronix.app.ui.theme.Sans
 import com.chronix.app.ui.theme.Type
@@ -109,11 +111,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
 
     Column(Modifier.fillMaxSize().imePadding()) {
         if (step != Step.PROCESSING && step != Step.REFUSED) {
-            TopBar("Paiement sécurisé", onBack = {
-                if (step == Step.PAYMENT) step = Step.DELIVERY else nav.popBackStack()
-            }) {
-                Icon(Icons.Outlined.Lock, null, tint = Palette.Or, modifier = Modifier.padding(12.dp).size(18.dp))
-            }
+            CheckoutBar { if (step == Step.PAYMENT) step = Step.DELIVERY else nav.popBackStack() }
             Stepper(if (step == Step.DELIVERY) 0 else 1)
         }
         AnimatedContent(step, label = "step", transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(250)) }) { s ->
@@ -126,7 +124,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         onButton = { if (valid) { showErrors = false; step = Step.PAYMENT } else showErrors = true },
                         total = total,
                     ) {
-                        Overline("Vos coordonnées")
+                        Label("Vos coordonnées")
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("Monsieur", "Madame").forEach { c ->
@@ -141,7 +139,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         Field("Adresse e-mail", email, { email = it.trim() }, error = showErrors && !(email.contains("@") && email.contains(".")), keyboard = KeyboardType.Email)
                         Field("Téléphone", phone, { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(18) }, error = showErrors && phone.filter { it.isDigit() }.length < 9, keyboard = KeyboardType.Phone)
                         Spacer(Modifier.height(26.dp))
-                        Overline("Adresse de livraison")
+                        Label("Adresse de livraison")
                         Field("Adresse", address, { address = it }, error = showErrors && address.isBlank(), caps = KeyboardCapitalization.Words)
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Field("Code postal", zip, { zip = it.filter { c -> c.isLetterOrDigit() }.take(8) }, Modifier.weight(0.4f), error = showErrors && zip.length < 4, keyboard = KeyboardType.Number)
@@ -149,14 +147,14 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         }
                         Field("Pays", "France", {}, readOnly = true)
                         Spacer(Modifier.height(26.dp))
-                        Overline("Mode de remise")
+                        Label("Mode de remise")
                         Spacer(Modifier.height(12.dp))
                         DeliveryOption("Transport sécurisé et assuré", "Remise contre signature sous 48 à 72 heures", "Offert", mode == 0) { mode = 0 }
                         Spacer(Modifier.height(10.dp))
                         DeliveryOption("Rendez-vous en salon privé", "Présentation de la pièce par un conseiller, sur rendez-vous", "Offert", mode == 1) { mode = 1 }
                         if (showErrors && !valid) {
                             Spacer(Modifier.height(18.dp))
-                            Text("Merci de compléter les champs indiqués.", style = Type.Small, color = Color(0xFFD08A7A))
+                            Text("Merci de compléter les champs indiqués.", style = Type.Small, color = Palette.Refus)
                         }
                     }
                 }
@@ -173,7 +171,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                     ) {
                         CardPreview(digits, holder, expiry, brand)
                         Spacer(Modifier.height(26.dp))
-                        Overline("Carte bancaire")
+                        Label("Carte bancaire")
                         CardField(card, { card = it }, error = showErrors && digits.length !in 15..16)
                         Field("Titulaire de la carte", holder, { holder = it.uppercase() }, error = showErrors && holder.isBlank(), caps = KeyboardCapitalization.Characters)
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -182,7 +180,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         }
                         Spacer(Modifier.height(22.dp))
                         Row(Modifier.fillMaxWidth().border(0.5.dp, Palette.Filet).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Lock, null, tint = Palette.Or, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.Lock, null, tint = Palette.Noir, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 "Paiement chiffré et protégé par 3-D Secure. Livraison à $first $last, $city.",
@@ -191,7 +189,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         }
                         if (showErrors && !valid) {
                             Spacer(Modifier.height(18.dp))
-                            Text("Vérifiez les informations de votre carte.", style = Type.Small, color = Color(0xFFD08A7A))
+                            Text("Vérifiez les informations de votre carte.", style = Type.Small, color = Palette.Refus)
                         }
                     }
                 }
@@ -199,7 +197,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                 Step.REFUSED -> Refused(
                     total = total,
                     onRetry = { card = ""; cvc = ""; expiry = ""; showErrors = false; step = Step.PAYMENT },
-                    onCart = { nav.goTab(Routes.CART) },
+                    onCart = { nav.goTop(Routes.CART) },
                 )
             }
         }
@@ -212,14 +210,14 @@ private fun Stepper(current: Int) {
         listOf("Livraison", "Paiement", "Confirmation").forEachIndexed { i, label ->
             val on = i <= current
             Box(
-                Modifier.size(22.dp).then(if (on) Modifier.background(Palette.Or) else Modifier.border(0.6.dp, Palette.Taupe)),
+                Modifier.size(22.dp).then(if (on) Modifier.background(Palette.Noir) else Modifier.border(0.6.dp, Palette.Taupe)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (i < current) Icon(Icons.Outlined.Check, null, tint = Palette.Ebene, modifier = Modifier.size(13.dp))
-                else Text("${i + 1}", style = Type.Label.copy(letterSpacing = 0.em), color = if (on) Palette.Ebene else Palette.Taupe)
+                if (i < current) Icon(Icons.Outlined.Check, null, tint = Palette.Blanc, modifier = Modifier.size(13.dp))
+                else Text("${i + 1}", style = Type.Label.copy(letterSpacing = 0.em), color = if (on) Palette.Blanc else Palette.Taupe)
             }
             Spacer(Modifier.width(8.dp))
-            Text(label.uppercase(), style = Type.Label.copy(letterSpacing = 0.12.em), color = if (on) Palette.Ivoire else Palette.Taupe)
+            Text(label.uppercase(), style = Type.Label.copy(letterSpacing = 0.12.em), color = if (on) Palette.Noir else Palette.Taupe)
             if (i < 2) {
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f).height(0.6.dp).background(Palette.Filet))
@@ -242,14 +240,14 @@ private fun FormPage(
             content()
             Spacer(Modifier.height(30.dp))
         }
-        Column(Modifier.background(Palette.Ebene)) {
+        Column(Modifier.background(Palette.Blanc)) {
             Hairline()
             Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("TOTAL TTC", style = Type.Label, color = Palette.Taupe)
-                    Text(formatPrice(total), style = Type.Price, color = Palette.Ivoire)
+                    Text(formatPrice(total), style = Type.Price, color = Palette.Noir)
                 }
-                GoldButton(button, onButton, icon = icon)
+                BlackButton(button, onButton)
             }
         }
     }
@@ -260,28 +258,28 @@ private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         label.uppercase(),
         Modifier
-            .then(if (selected) Modifier.background(Palette.Or) else Modifier.border(0.6.dp, Palette.Filet))
+            .then(if (selected) Modifier.background(Palette.Noir) else Modifier.border(0.6.dp, Palette.Filet))
             .plainClick(onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        style = Type.Label, color = if (selected) Palette.Ebene else Palette.TaupeClair,
+        style = Type.Label, color = if (selected) Palette.Blanc else Palette.TaupeClair,
     )
 }
 
 @Composable
 private fun DeliveryOption(title: String, text: String, price: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().border(if (selected) 0.9.dp else 0.5.dp, if (selected) Palette.Or else Palette.Filet).plainClick(onClick).padding(16.dp),
+        Modifier.fillMaxWidth().border(if (selected) 0.9.dp else 0.5.dp, if (selected) Palette.Noir else Palette.Filet).plainClick(onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(16.dp).border(0.8.dp, if (selected) Palette.Or else Palette.Taupe), contentAlignment = Alignment.Center) {
-            if (selected) Box(Modifier.size(8.dp).background(Palette.Or))
+        Box(Modifier.size(16.dp).border(0.8.dp, if (selected) Palette.Noir else Palette.Taupe), contentAlignment = Alignment.Center) {
+            if (selected) Box(Modifier.size(8.dp).background(Palette.Noir))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = Type.Body, color = Palette.Ivoire)
+            Text(title, style = Type.Body, color = Palette.Noir)
             Text(text, style = Type.Small, color = Palette.Taupe)
         }
-        Text(price, style = Type.Small, color = Palette.OrClair)
+        Text(price, style = Type.Small, color = Palette.Noir)
     }
 }
 
@@ -297,18 +295,18 @@ private fun Field(
     readOnly: Boolean = false,
 ) {
     Column(modifier.fillMaxWidth().padding(top = 18.dp)) {
-        Text(label.uppercase(), style = Type.Label, color = if (error) Color(0xFFD08A7A) else Palette.Taupe)
+        Text(label.uppercase(), style = Type.Label, color = if (error) Palette.Refus else Palette.Taupe)
         Spacer(Modifier.height(6.dp))
         BasicTextField(
             value, onChange,
             Modifier.fillMaxWidth().padding(vertical = 6.dp),
             readOnly = readOnly,
             singleLine = true,
-            textStyle = Type.Body.copy(fontFamily = Sans, color = if (readOnly) Palette.TaupeClair else Palette.Ivoire, fontSize = Type.Body.fontSize * 1.1f),
-            cursorBrush = SolidColor(Palette.Or),
+            textStyle = Type.Body.copy(fontFamily = Sans, color = if (readOnly) Palette.TaupeClair else Palette.Noir, fontSize = Type.Body.fontSize * 1.1f),
+            cursorBrush = SolidColor(Palette.Noir),
             keyboardOptions = KeyboardOptions(capitalization = caps, keyboardType = keyboard),
         )
-        Box(Modifier.fillMaxWidth().height(if (error) 1.dp else 0.6.dp).background(if (error) Color(0xFFD08A7A) else Palette.OrSombre))
+        Box(Modifier.fillMaxWidth().height(if (error) 1.dp else 0.6.dp).background(if (error) Palette.Refus else Palette.TaupeClair))
     }
 }
 
@@ -316,7 +314,7 @@ private fun Field(
 private fun CardField(value: String, onChange: (String) -> Unit, error: Boolean) {
     var tfv by remember { mutableStateOf(TextFieldValue(value)) }
     Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
-        Text("NUMÉRO DE CARTE", style = Type.Label, color = if (error) Color(0xFFD08A7A) else Palette.Taupe)
+        Text("NUMÉRO DE CARTE", style = Type.Label, color = if (error) Palette.Refus else Palette.Taupe)
         Spacer(Modifier.height(6.dp))
         BasicTextField(
             tfv,
@@ -328,11 +326,11 @@ private fun CardField(value: String, onChange: (String) -> Unit, error: Boolean)
             },
             Modifier.fillMaxWidth().padding(vertical = 6.dp),
             singleLine = true,
-            textStyle = Type.Body.copy(color = Palette.Ivoire, fontSize = Type.Body.fontSize * 1.15f, letterSpacing = 0.08.em),
-            cursorBrush = SolidColor(Palette.Or),
+            textStyle = Type.Body.copy(color = Palette.Noir, fontSize = Type.Body.fontSize * 1.15f, letterSpacing = 0.08.em),
+            cursorBrush = SolidColor(Palette.Noir),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
-        Box(Modifier.fillMaxWidth().height(if (error) 1.dp else 0.6.dp).background(if (error) Color(0xFFD08A7A) else Palette.OrSombre))
+        Box(Modifier.fillMaxWidth().height(if (error) 1.dp else 0.6.dp).background(if (error) Palette.Refus else Palette.TaupeClair))
     }
 }
 
@@ -343,10 +341,10 @@ private fun CardPreview(digits: String, holder: String, expiry: String, brand: S
     Box(
         Modifier.fillMaxWidth().aspectRatio(1.586f)
             .background(Brush.linearGradient(listOf(Color(0xFF2A2622), Color(0xFF0E0D0C), Color(0xFF1F1B17))))
-            .border(0.6.dp, Palette.OrSombre)
+            
             .padding(22.dp),
     ) {
-        Text("CHRONIX", Modifier.align(Alignment.TopStart), style = Type.Button.copy(letterSpacing = 0.4.em), color = Palette.OrClair)
+        Text("CHRONIX", Modifier.align(Alignment.TopStart), style = Type.Button.copy(letterSpacing = 0.4.em), color = Palette.Blanc)
         Text(brand.uppercase(), Modifier.align(Alignment.TopEnd), style = Type.Label, color = Palette.TaupeClair)
         Canvas(Modifier.align(Alignment.CenterStart).size(width = 44.dp, height = 32.dp)) {
             drawRoundRect(Brush.linearGradient(listOf(Color(0xFFE6CF9E), Color(0xFFA88A55), Color(0xFFD9C08A))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f))
@@ -356,7 +354,7 @@ private fun CardPreview(digits: String, holder: String, expiry: String, brand: S
             drawLine(Color(0x55000000), Offset(0f, h / 2), Offset(w, h / 2), 1.5f)
         }
         Column(Modifier.align(Alignment.BottomStart)) {
-            Text(masked, style = Type.Price.copy(letterSpacing = 0.06.em), color = Palette.Ivoire)
+            Text(masked, style = Type.Title.copy(letterSpacing = 0.06.em), color = Palette.Blanc)
             Spacer(Modifier.height(10.dp))
             Row {
                 Text(holder.ifBlank { "TITULAIRE" }, style = Type.Label, color = Palette.TaupeClair, modifier = Modifier.weight(1f), maxLines = 1)
@@ -406,32 +404,32 @@ private fun Processing(onDone: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Canvas(Modifier.size(84.dp)) {
             drawCircle(Palette.Filet, style = Stroke(1.5f))
-            drawArc(Palette.Or, angle, 70f, false, style = Stroke(3f, cap = StrokeCap.Round))
+            drawArc(Palette.Noir, angle, 70f, false, style = Stroke(3f, cap = StrokeCap.Round))
             // Petite aiguille au centre
             val c = center
             val r = size.minDimension / 2 * 0.55f
             val a = Math.toRadians(angle * 2.0 - 90).toFloat()
-            drawLine(Palette.OrClair, c, Offset(c.x + r * kotlin.math.cos(a), c.y + r * kotlin.math.sin(a)), 2f, cap = StrokeCap.Round)
-            drawCircle(Palette.Or, 4f, c)
+            drawLine(Palette.Noir, c, Offset(c.x + r * kotlin.math.cos(a), c.y + r * kotlin.math.sin(a)), 2f, cap = StrokeCap.Round)
+            drawCircle(Palette.Noir, 4f, c)
         }
         Spacer(Modifier.height(40.dp))
-        Text("Traitement de votre paiement", style = Type.Title, color = Palette.Ivoire, textAlign = TextAlign.Center)
+        Text("Traitement de votre paiement", style = Type.Title, color = Palette.Noir, textAlign = TextAlign.Center)
         Spacer(Modifier.height(28.dp))
         steps.forEachIndexed { i, label ->
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
                     when {
-                        i < current -> Icon(Icons.Outlined.Check, null, tint = Palette.Or, modifier = Modifier.size(14.dp))
-                        i == current -> Box(Modifier.size(6.dp).background(Palette.Or))
+                        i < current -> Icon(Icons.Outlined.Check, null, tint = Palette.Noir, modifier = Modifier.size(14.dp))
+                        i == current -> Box(Modifier.size(6.dp).background(Palette.Noir))
                         else -> Box(Modifier.size(5.dp).border(0.6.dp, Palette.Taupe))
                     }
                 }
                 Spacer(Modifier.width(12.dp))
-                Text(label, style = Type.Body, color = if (i <= current) Palette.Ivoire else Palette.Taupe)
+                Text(label, style = Type.Body, color = if (i <= current) Palette.Noir else Palette.Taupe)
             }
         }
         Spacer(Modifier.height(36.dp))
-        Text("Merci de ne pas quitter cette page.", style = Type.Italic, color = Palette.Taupe)
+        Text("Merci de ne pas quitter cette page.", style = Type.Small, color = Palette.Taupe)
     }
 }
 
@@ -445,7 +443,7 @@ internal fun Refused(total: Int, onRetry: () -> Unit, onCart: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Canvas(Modifier.size(86.dp)) {
-            drawCircle(Palette.Bordeaux.copy(alpha = 0.25f))
+            drawCircle(Palette.Refus.copy(alpha = 0.25f))
             drawCircle(Color(0xFFC0675A), style = Stroke(2f))
             val p = appear.value
             val s = size.minDimension
@@ -453,11 +451,11 @@ internal fun Refused(total: Int, onRetry: () -> Unit, onCart: () -> Unit) {
             drawLine(Color(0xFFE6B3A8), Offset(s * 0.65f, s * 0.35f), Offset(s * (0.65f - 0.3f * p), s * (0.35f + 0.3f * p)), 3f, cap = StrokeCap.Round)
         }
         Spacer(Modifier.height(32.dp))
-        Overline("Transaction non aboutie", color = Color(0xFFD08A7A))
+        Label("Transaction non aboutie", color = Palette.Refus)
         Spacer(Modifier.height(12.dp))
-        Text("Paiement refusé", style = Type.Display.copy(fontSize = Type.Display.fontSize * 0.85f), color = Palette.Ivoire, textAlign = TextAlign.Center)
+        Text("Paiement refusé", style = Type.Display.copy(fontSize = Type.Display.fontSize * 0.85f), color = Palette.Noir, textAlign = TextAlign.Center)
         Spacer(Modifier.height(18.dp))
-        GoldRule()
+        Hairline(Modifier.width(40.dp))
         Spacer(Modifier.height(18.dp))
         Text(
             "Votre établissement bancaire n'a pas autorisé ce paiement de ${formatPrice(total)}.",
@@ -475,13 +473,27 @@ internal fun Refused(total: Int, onRetry: () -> Unit, onCart: () -> Unit) {
             style = Type.Small, color = Palette.Taupe, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(32.dp))
-        GoldButton("Réessayer avec une autre carte", onRetry, Modifier.fillMaxWidth())
+        BlackButton("Réessayer avec une autre carte", onRetry, Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
-        OutlineButton("Retour au panier", onCart, Modifier.fillMaxWidth())
+        LineButton("Retour au panier", onCart, Modifier.fillMaxWidth())
         Spacer(Modifier.height(36.dp))
         Text(
             "Vitrine de démonstration : tous les paiements sont volontairement refusés.",
-            style = Type.Italic.copy(fontSize = Type.Italic.fontSize * 0.8f), color = Palette.OrSombre, textAlign = TextAlign.Center,
+            style = Type.Small.copy(fontSize = Type.Small.fontSize * 0.8f), color = Palette.TaupeClair, textAlign = TextAlign.Center,
         )
+    }
+}
+
+@Composable
+private fun CheckoutBar(onBack: () -> Unit) {
+    Column(Modifier.background(Palette.Blanc).statusBarsPadding()) {
+        Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 10.dp)) {
+            Box(Modifier.align(Alignment.CenterStart).size(44.dp).plainClick(onBack), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Retour", Modifier.size(24.dp), tint = Palette.Noir)
+            }
+            Text("COMMANDE", Modifier.align(Alignment.Center), style = Type.Button, color = Palette.Noir)
+            Icon(Icons.Outlined.Lock, "Paiement sécurisé", Modifier.align(Alignment.CenterEnd).padding(12.dp).size(18.dp), tint = Palette.Taupe)
+        }
+        Hairline()
     }
 }

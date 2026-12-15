@@ -1,17 +1,15 @@
 package com.chronix.app.ui.components
 
+import android.content.Context
 import android.graphics.BitmapFactory
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,153 +21,121 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import com.chronix.app.data.Watch
 import com.chronix.app.ui.theme.Palette
 import com.chronix.app.ui.theme.Type
 
-/** Couleur de l'écrin sur lequel les montres sont présentées. */
-val StageColor = Color(0xFFF1EBE0)
+/** Photo décodée et couleur de son fond (prélevée dans le coin), pour que l'écrin se confonde avec la photo. */
+class Photo(val bitmap: ImageBitmap, val background: Color)
 
-private val photoCache = HashMap<String, ImageBitmap?>()
+private val cache = LruCache<String, Photo>(40)
 
-/**
- * Photo de la montre si un fichier `assets/photos/<id>.jpg|png|webp` existe,
- * sinon rendu dessiné.
- */
+fun loadPhoto(context: Context, name: String): Photo? {
+    cache.get(name)?.let { return it }
+    val bmp = runCatching {
+        context.assets.open("photos/$name.jpg").use { BitmapFactory.decodeStream(it) }
+    }.getOrNull() ?: return null
+    val photo = Photo(bmp.asImageBitmap(), Color(bmp.getPixel(3, 3)))
+    cache.put(name, photo)
+    return photo
+}
+
 @Composable
-fun WatchImage(watch: Watch, modifier: Modifier = Modifier) {
+fun rememberPhoto(name: String): Photo? {
     val context = LocalContext.current
-    val photo = remember(watch.id) {
-        photoCache.getOrPut(watch.id) {
-            val files = context.assets.list("photos").orEmpty()
-            val name = listOf("jpg", "jpeg", "png", "webp").map { "${watch.id}.$it" }.firstOrNull { it in files }
-            name?.let {
-                context.assets.open("photos/$it").use { input ->
-                    val opts = BitmapFactory.Options().apply { inSampleSize = 1 }
-                    BitmapFactory.decodeStream(input, null, opts)?.asImageBitmap()
-                }
-            }
-        }
-    }
-    Box(
-        modifier.background(Brush.radialGradient(listOf(Color(0xFFFBF8F2), StageColor, Color(0xFFE2D8C7)))),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (photo != null) {
-            Image(photo, watch.fullName, Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit)
-        } else {
-            WatchArtwork(watch.art, Modifier.fillMaxSize(), StageColor)
-        }
+    return remember(name) { loadPhoto(context, name) }
+}
+
+/** Photo sur son propre fond, centrée. */
+@Composable
+fun WatchPhoto(name: String, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit, description: String? = null) {
+    val photo = rememberPhoto(name)
+    Box(modifier.background(photo?.background ?: Palette.Grege), contentAlignment = Alignment.Center) {
+        if (photo != null) Image(photo.bitmap, description, Modifier.fillMaxSize(), contentScale = contentScale)
     }
 }
 
+fun Modifier.plainClick(onClick: () -> Unit) = this.then(
+    Modifier.clickable(MutableInteractionSource(), null, onClick = onClick),
+)
+
 @Composable
-fun GoldRule(modifier: Modifier = Modifier, width: Dp = 40.dp) {
-    Box(modifier.width(width).height(1.dp).background(Palette.Or))
+fun Hairline(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(0.6.dp).background(Palette.Filet))
 }
 
 @Composable
-fun Hairline(modifier: Modifier = Modifier, color: Color = Palette.Filet) {
-    Box(modifier.fillMaxWidth().height(0.5.dp).background(color))
-}
-
-@Composable
-fun Overline(text: String, modifier: Modifier = Modifier, color: Color = Palette.Or) {
+fun Label(text: String, modifier: Modifier = Modifier, color: Color = Palette.Taupe) {
     Text(text.uppercase(), modifier, style = Type.Label, color = color)
 }
 
+/** Bouton principal : aplat noir, capitales blanches. */
 @Composable
-fun SectionTitle(overline: String, title: String, modifier: Modifier = Modifier, center: Boolean = false) {
-    Column(modifier, horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start) {
-        Overline(overline)
-        Spacer(Modifier.height(10.dp))
-        Text(title, style = Type.Title, color = Palette.Ivoire, textAlign = if (center) TextAlign.Center else TextAlign.Start)
+fun BlackButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Box(
+        modifier
+            .height(52.dp)
+            .background(if (enabled) Palette.Noir else Palette.Filet)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text.uppercase(), style = Type.Button, color = if (enabled) Palette.Blanc else Palette.Taupe)
     }
 }
 
+/** Bouton secondaire : filet noir fin. */
 @Composable
-private fun pressScale(source: MutableInteractionSource): Float {
-    val pressed by source.collectIsPressedAsState()
-    val v by animateFloatAsState(if (pressed) 0.97f else 1f, label = "press")
-    return v
-}
-
-/** Bouton principal : aplat or, texte noir en capitales espacées. */
-@Composable
-fun GoldButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    icon: ImageVector? = null,
-) {
-    val source = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (enabled) Palette.Or else Palette.Ebene3, label = "bg")
+fun LineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     Row(
         modifier
-            .scale(pressScale(source))
-            .height(54.dp)
-            .background(bg)
-            .clickable(source, null, enabled = enabled, onClick = onClick)
+            .height(52.dp)
+            .border(0.8.dp, Palette.Noir)
+            .clickable(onClick = onClick)
             .padding(horizontal = 24.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, null, Modifier.size(16.dp), tint = if (enabled) Palette.Ebene else Palette.Taupe)
+            Icon(icon, null, Modifier.size(16.dp), tint = Palette.Noir)
             Spacer(Modifier.width(10.dp))
         }
-        Text(text.uppercase(), style = Type.Button, color = if (enabled) Palette.Ebene else Palette.Taupe)
+        Text(text.uppercase(), style = Type.Button, color = Palette.Noir)
     }
 }
 
-/** Bouton secondaire : filet or, texte ivoire. */
+/** Lien éditorial : trait fin puis texte, comme sur les sites des maisons. */
 @Composable
-fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
-    val source = remember { MutableInteractionSource() }
-    Row(
-        modifier
-            .scale(pressScale(source))
-            .height(54.dp)
-            .border(0.8.dp, Palette.Or)
-            .clickable(source, null, onClick = onClick)
-            .padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+fun LineLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Palette.Noir) {
+    Row(modifier.plainClick(onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(36.dp).height(0.8.dp).background(color))
+        Spacer(Modifier.width(14.dp))
+        Text(text, style = Type.Name.copy(fontSize = Type.Small.fontSize * 1.1f), color = color)
+    }
+}
+
+/** Bouton rond gris clair (zoom, favoris). */
+@Composable
+fun RoundButton(icon: ImageVector, description: String, onClick: () -> Unit, size: Dp = 48.dp, tint: Color = Palette.Taupe) {
+    Box(
+        Modifier.size(size).background(Palette.Grege, androidx.compose.foundation.shape.CircleShape).plainClick(onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) {
-            Icon(icon, null, Modifier.size(16.dp), tint = Palette.OrClair)
-            Spacer(Modifier.width(10.dp))
-        }
-        Text(text.uppercase(), style = Type.Button, color = Palette.OrClair)
-    }
-}
-
-/** Écusson Chronix : monogramme dans un double filet. */
-@Composable
-fun Monogram(modifier: Modifier = Modifier, size: Dp = 56.dp) {
-    Box(modifier.size(size).border(0.8.dp, Palette.Or).padding(3.dp).border(0.5.dp, Palette.Filet), contentAlignment = Alignment.Center) {
-        Text("C", style = Type.Title.copy(fontSize = Type.Title.fontSize * (size.value / 56f)), color = Palette.OrClair)
+        Icon(icon, description, Modifier.size(size * 0.42f), tint = tint)
     }
 }
 
 @Composable
-fun Wordmark(modifier: Modifier = Modifier, color: Color = Palette.Ivoire) {
-    Text("CHRONIX", modifier, style = Type.Heading.copy(letterSpacing = 0.45.em), color = color)
+fun Wordmark(modifier: Modifier = Modifier) {
+    Text("CHRONIX", modifier, style = Type.Wordmark, color = Palette.Noir)
 }

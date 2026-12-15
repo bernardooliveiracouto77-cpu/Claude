@@ -1,24 +1,22 @@
 package com.chronix.app
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import com.chronix.app.data.Catalog
 import com.chronix.app.data.Store
-import com.chronix.app.ui.components.WatchImage
+import com.chronix.app.ui.ChronixApp
+import com.chronix.app.ui.Routes
+import com.chronix.app.ui.screens.DetailScreen
+import com.chronix.app.ui.screens.Refused
 import com.chronix.app.ui.theme.ChronixTheme
+import com.chronix.app.ui.theme.Palette
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Génère des captures dans build/screenshots pour relire le rendu sans appareil.
+ * Captures des écrans dans build/screenshots, pour relire le rendu sans appareil.
  * Lancer : gradle testDebugUnitTest --tests '*ScreenshotTest*'
  */
 @RunWith(RobolectricTestRunner::class)
@@ -38,62 +36,38 @@ class ScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private fun save(name: String) {
-        val dir = File("build/screenshots").apply { mkdirs() }
+        rule.mainClock.advanceTimeBy(1500)
         rule.waitForIdle()
+        val dir = File("build/screenshots").apply { mkdirs() }
         val view = rule.activity.window.decorView
         val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(android.graphics.Canvas(bmp))
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun screen(name: String, start: String, prepare: (Store) -> Unit = {}) {
-        val store = Store(ApplicationProvider.getApplicationContext())
-        prepare(store)
-        rule.setContent { ChronixTheme { com.chronix.app.ui.ChronixApp(store, skipSplash = true, start = start) } }
-        rule.mainClock.advanceTimeBy(1500)
+    private fun store() = Store(ApplicationProvider.getApplicationContext())
+
+    private fun app(name: String, start: String, prepare: (Store) -> Unit = {}) {
+        val s = store().also(prepare)
+        rule.setContent { ChronixTheme { ChronixApp(s, skipSplash = true, start = start) } }
         save(name)
     }
 
-    @Test fun home() = screen("1_home", com.chronix.app.ui.Routes.HOME)
-    @Test fun catalog() = screen("2_catalog", com.chronix.app.ui.Routes.CATALOG)
+    @Test fun home() = app("1_home", Routes.HOME)
+    @Test fun catalog() = app("2_catalog", Routes.CATALOG)
+    @Test fun cart() = app("4_cart", Routes.CART) {
+        it.add(Catalog.byId("patek-5811-1g")!!); it.add(Catalog.byId("vc-tourbillon-acier")!!)
+    }
+    @Test fun checkout() = app("5_checkout", Routes.CHECKOUT) { it.add(Catalog.byId("patek-6119r")!!) }
+
     @Test fun detail() {
-        val store = Store(ApplicationProvider.getApplicationContext())
-        rule.setContent {
-            ChronixTheme {
-                Box(Modifier.fillMaxSize().androidxBg()) {
-                    com.chronix.app.ui.screens.DetailScreen(store, androidx.navigation.compose.rememberNavController(), "patek-nautilus-5811")
-                }
-            }
-        }
-        rule.mainClock.advanceTimeBy(1500)
+        val s = store()
+        rule.setContent { ChronixTheme { DetailScreen(s, rememberNavController(), "patek-5811-1g") } }
         save("3_detail")
     }
-    @Test fun cart() = screen("4_cart", com.chronix.app.ui.Routes.CART) {
-        it.add(Catalog.byId("rolex-submariner-date")!!); it.add(Catalog.byId("cartier-tank-louis")!!)
-    }
-    @Test fun checkout() = screen("5_checkout", com.chronix.app.ui.Routes.CHECKOUT) {
-        it.add(Catalog.byId("lange-1")!!)
-    }
+
     @Test fun refused() {
-        rule.setContent { ChronixTheme { androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().androidxBg()) { com.chronix.app.ui.screens.Refused(46_300, {}, {}) } } }
-        rule.mainClock.advanceTimeBy(1500)
+        rule.setContent { ChronixTheme { Box(Modifier.fillMaxSize().background(Palette.Blanc)) { Refused(76_700, {}, {}) } } }
         save("6_refused")
     }
-
-    @Test
-    fun allWatches() {
-        val ws = Catalog.watches
-        rule.setContent {
-            ChronixTheme {
-                Column {
-                    ws.chunked(5).forEach { row ->
-                        Row { row.forEach { WatchImage(it, Modifier.size(80.dp, 96.dp)) } }
-                    }
-                }
-            }
-        }
-        save("all_watches")
-    }
 }
-
-private fun Modifier.androidxBg() = this.then(androidx.compose.ui.Modifier.background(com.chronix.app.ui.theme.Palette.Ebene))
