@@ -74,7 +74,7 @@ fun CartScreen(store: Store, nav: NavHostController) {
         }
         Column(Modifier.background(Palette.Blanc).navigationBarsPadding()) {
             Hairline()
-            BlackButton("Passer commande", { nav.navigate(Routes.CHECKOUT) }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp))
+            BlackButton("Passer commande", { nav.navigate(Routes.CHECKOUT) }, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 22.dp))
         }
     }
 }

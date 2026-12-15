@@ -188,9 +188,22 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         total = total,
                         icon = Icons.Outlined.Lock,
                     ) {
-                        CardPreview(digits, holder, expiry, brand)
-                        Spacer(Modifier.height(26.dp))
-                        Label("Carte bancaire")
+                        Spacer(Modifier.height(8.dp))
+                        Label("Paiement par carte bancaire")
+                        Spacer(Modifier.height(14.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Visa", "Mastercard", "American Express", "CB").forEach { b ->
+                                val on = digits.isNotEmpty() && (brand == b || (b == "CB" && brand == "Carte bancaire"))
+                                Text(
+                                    b.uppercase(),
+                                    Modifier.border(if (on) 0.9.dp else 0.5.dp, if (on) Palette.Noir else Palette.Filet).padding(horizontal = 9.dp, vertical = 6.dp),
+                                    style = Type.Label.copy(fontSize = Type.Label.fontSize * 0.8f),
+                                    color = if (on) Palette.Noir else Palette.Taupe,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
                         CardField(card, { card = it }, error = showErrors && digits.length !in 15..16)
                         Field("Titulaire de la carte", holder, { holder = it.uppercase() }, error = showErrors && holder.isBlank(), caps = KeyboardCapitalization.Characters)
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -202,7 +215,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                             Icon(Icons.Outlined.Lock, null, tint = Palette.Noir, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                "Paiement chiffré et protégé par 3-D Secure. Livraison à $first $last, $city.",
+                                "Paiement chiffré et protégé par 3-D Secure. Vos données bancaires ne sont pas conservées.",
                                 style = Type.Small, color = Palette.TaupeClair,
                             )
                         }
@@ -271,9 +284,9 @@ private fun FormPage(
             content()
             Spacer(Modifier.height(30.dp))
         }
-        Column(Modifier.background(Palette.Blanc)) {
+        Column(Modifier.background(Palette.Blanc).navigationBarsPadding()) {
             Hairline()
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 22.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("TOTAL TTC", style = Type.Label, color = Palette.Taupe, modifier = Modifier.weight(1f))
                     Text(formatPrice(total), style = Type.Price, color = Palette.Noir, maxLines = 1, softWrap = false)
@@ -367,35 +380,6 @@ private fun CardField(value: String, onChange: (String) -> Unit, error: Boolean)
 }
 
 /** Aperçu de la carte façon carte métal noire. */
-@Composable
-private fun CardPreview(digits: String, holder: String, expiry: String, brand: String) {
-    val masked = (digits + "•".repeat((16 - digits.length).coerceAtLeast(0))).chunked(4).joinToString("  ")
-    Box(
-        Modifier.fillMaxWidth().aspectRatio(1.586f)
-            .background(Brush.linearGradient(listOf(Color(0xFF2A2622), Color(0xFF0E0D0C), Color(0xFF1F1B17))))
-            
-            .padding(22.dp),
-    ) {
-        Text("CHRONIX", Modifier.align(Alignment.TopStart), style = Type.Button.copy(letterSpacing = 0.4.em), color = Palette.Blanc)
-        Text(brand.uppercase(), Modifier.align(Alignment.TopEnd), style = Type.Label, color = Palette.TaupeClair)
-        Canvas(Modifier.align(Alignment.CenterStart).size(width = 44.dp, height = 32.dp)) {
-            drawRoundRect(Brush.linearGradient(listOf(Color(0xFFE6CF9E), Color(0xFFA88A55), Color(0xFFD9C08A))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f))
-            val w = size.width; val h = size.height
-            drawLine(Color(0x55000000), Offset(w * 0.33f, 0f), Offset(w * 0.33f, h), 1.5f)
-            drawLine(Color(0x55000000), Offset(w * 0.66f, 0f), Offset(w * 0.66f, h), 1.5f)
-            drawLine(Color(0x55000000), Offset(0f, h / 2), Offset(w, h / 2), 1.5f)
-        }
-        Column(Modifier.align(Alignment.BottomStart)) {
-            Text(masked, style = Type.Title.copy(letterSpacing = 0.06.em), color = Palette.Blanc)
-            Spacer(Modifier.height(10.dp))
-            Row {
-                Text(holder.ifBlank { "TITULAIRE" }, style = Type.Label, color = Palette.TaupeClair, modifier = Modifier.weight(1f), maxLines = 1)
-                Text(expiry.ifBlank { "MM/AA" }, style = Type.Label, color = Palette.TaupeClair)
-            }
-        }
-    }
-}
-
 private fun cardBrand(d: String) = when {
     d.startsWith("4") -> "Visa"
     d.length >= 2 && d.take(2).toInt() in 51..55 -> "Mastercard"
@@ -417,6 +401,7 @@ private fun expiryValid(e: String): Boolean {
     val cy = now.get(Calendar.YEAR); val cm = now.get(Calendar.MONTH) + 1
     return y > cy || (y == cy && m >= cm)
 }
+
 
 @Composable
 private fun Processing(onDone: () -> Unit) {

@@ -26,6 +26,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 
 /**
  * Captures des écrans dans build/screenshots, pour relire le rendu sans appareil.
@@ -61,6 +63,11 @@ class ScreenshotTest {
         it.add(Catalog.byId("patek-5811-1g")!!); it.add(Catalog.byId("vc-tourbillon-acier")!!)
     }
     @Test fun checkout() = app("5_checkout", Routes.CHECKOUT) { it.add(Catalog.byId("patek-6119r")!!) }
+    @Test fun payment() {
+        app("5b_payment_before", Routes.CHECKOUT) { it.add(Catalog.byId("patek-6300g")!!) }
+        rule.onNodeWithText("CONTINUER VERS LE PAIEMENT", substring = true, ignoreCase = true).performClick()
+        save("5b_payment")
+    }
 
     @Test fun detail() {
         val s = store()
