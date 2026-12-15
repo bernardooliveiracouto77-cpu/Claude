@@ -9,12 +9,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
-import com.chronix.app.data.Catalog
 import com.chronix.app.data.Store
 import com.chronix.app.ui.ChronixApp
 import com.chronix.app.ui.Routes
 import com.chronix.app.ui.screens.DetailScreen
-import com.chronix.app.ui.screens.Refused
+import com.chronix.app.ui.screens.Confirmed
+import com.chronix.app.ui.screens.Order
+import com.chronix.app.data.CartLine
+import com.chronix.app.data.Catalog
 import com.chronix.app.ui.theme.ChronixTheme
 import com.chronix.app.ui.theme.Palette
 import org.junit.Rule
@@ -66,8 +68,8 @@ class ScreenshotTest {
         save("3_detail")
     }
 
-    @Test fun refused() {
-        rule.setContent { ChronixTheme { Box(Modifier.fillMaxSize().background(Palette.Blanc)) { Refused(76_700, {}, {}) } } }
-        save("6_refused")
+    @Test fun confirmed() {
+        rule.setContent { ChronixTheme { Box(Modifier.fillMaxSize().background(Palette.Blanc)) { Confirmed(Order("CHX-2026-482917", java.util.Date(), listOf(CartLine(Catalog.byId("patek-5811-1g")!!, 1), CartLine(Catalog.byId("ap-16202st")!!, 1)), 115_500, "M. Jean Dupont", "jean.dupont@exemple.fr", "12 avenue Montaigne\n75008 Paris\nFrance", "Transport sécurisé et assuré", "Visa •••• 4242"), 0) {} } } }
+        save("6_confirmed")
     }
 }

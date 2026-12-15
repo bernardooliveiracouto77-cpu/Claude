@@ -40,6 +40,11 @@ class Store(context: Context) {
         save()
     }
 
+    fun clear() {
+        quantities.clear()
+        save()
+    }
+
     fun inCart(watch: Watch) = quantities.containsKey(watch.id)
 
     fun isFavorite(watch: Watch) = favorites.contains(watch.id)

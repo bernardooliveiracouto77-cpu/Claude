@@ -76,10 +76,29 @@ import com.chronix.app.ui.theme.Palette
 import com.chronix.app.ui.theme.Sans
 import com.chronix.app.ui.theme.Type
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import com.chronix.app.data.CartLine
+import com.chronix.app.ui.components.WatchPhoto
+import androidx.compose.foundation.layout.navigationBarsPadding
 import kotlin.random.Random
 
-private enum class Step { DELIVERY, PAYMENT, PROCESSING, REFUSED }
+private enum class Step { DELIVERY, PAYMENT, PROCESSING, CONFIRMED }
+
+/** Récapitulatif figé au moment de la validation (le panier est vidé ensuite). */
+internal data class Order(
+    val number: String,
+    val date: Date,
+    val lines: List<CartLine>,
+    val total: Int,
+    val customer: String,
+    val email: String,
+    val address: String,
+    val delivery: String,
+    val payment: String,
+)
 
 @Composable
 fun CheckoutScreen(store: Store, nav: NavHostController) {
@@ -104,13 +123,13 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
     var cvc by remember { mutableStateOf("") }
     var showErrors by remember { mutableStateOf(false) }
 
-    BackHandler(step == Step.PAYMENT || step == Step.REFUSED) {
-        step = Step.DELIVERY.takeIf { step == Step.PAYMENT } ?: Step.PAYMENT
-    }
+    var order by remember { mutableStateOf<Order?>(null) }
+    BackHandler(step == Step.PAYMENT) { step = Step.DELIVERY }
+    BackHandler(step == Step.CONFIRMED) { nav.goTop(Routes.HOME) }
     BackHandler(step == Step.PROCESSING) { }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        if (step != Step.PROCESSING && step != Step.REFUSED) {
+        if (step != Step.PROCESSING && step != Step.CONFIRMED) {
             CheckoutBar { if (step == Step.PAYMENT) step = Step.DELIVERY else nav.popBackStack() }
             Stepper(if (step == Step.DELIVERY) 0 else 1)
         }
@@ -193,12 +212,24 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         }
                     }
                 }
-                Step.PROCESSING -> Processing { step = Step.REFUSED }
-                Step.REFUSED -> Refused(
-                    total = total,
-                    onRetry = { card = ""; cvc = ""; expiry = ""; showErrors = false; step = Step.PAYMENT },
-                    onCart = { nav.goTop(Routes.CART) },
-                )
+                Step.PROCESSING -> Processing {
+                    val digits = card.filter { it.isDigit() }
+                    order = Order(
+                        number = "CHX-" + Calendar.getInstance().get(Calendar.YEAR) + "-" + Random.nextInt(100000, 999999),
+                        date = Date(),
+                        lines = store.lines,
+                        total = store.subtotal,
+                        customer = "$civility $first $last".trim(),
+                        email = email,
+                        address = "$address\n$zip $city\nFrance",
+                        delivery = if (mode == 0) "Transport sécurisé et assuré" else "Rendez-vous en salon privé",
+                        payment = "${cardBrand(digits)} •••• ${digits.takeLast(4)}",
+                    )
+                    card = ""; cvc = ""; expiry = ""
+                    store.clear()
+                    step = Step.CONFIRMED
+                }
+                Step.CONFIRMED -> order?.let { Confirmed(it, deliveryMode = mode) { nav.goTop(Routes.HOME) } }
             }
         }
     }
@@ -434,53 +465,94 @@ private fun Processing(onDone: () -> Unit) {
 }
 
 @Composable
-internal fun Refused(total: Int, onRetry: () -> Unit, onCart: () -> Unit) {
-    val ref = remember { "CHX-" + Random.nextInt(100000, 999999) }
+internal fun Confirmed(order: Order, deliveryMode: Int, onContinue: () -> Unit) {
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(900)) }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 64.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Canvas(Modifier.size(86.dp)) {
-            drawCircle(Palette.Refus.copy(alpha = 0.25f))
-            drawCircle(Color(0xFFC0675A), style = Stroke(2f))
-            val p = appear.value
-            val s = size.minDimension
-            drawLine(Color(0xFFE6B3A8), Offset(s * 0.35f, s * 0.35f), Offset(s * (0.35f + 0.3f * p), s * (0.35f + 0.3f * p)), 3f, cap = StrokeCap.Round)
-            drawLine(Color(0xFFE6B3A8), Offset(s * 0.65f, s * 0.35f), Offset(s * (0.65f - 0.3f * p), s * (0.35f + 0.3f * p)), 3f, cap = StrokeCap.Round)
+    val fmt = SimpleDateFormat("EEEE d MMMM yyyy", Locale.FRENCH)
+    val eta = Calendar.getInstance().apply {
+        time = order.date
+        var n = 0
+        while (n < 3) { add(Calendar.DAY_OF_MONTH, 1); if (get(Calendar.DAY_OF_WEEK) !in listOf(Calendar.SATURDAY, Calendar.SUNDAY)) n++ }
+    }.time
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.statusBarsPadding()) { Stepper(3) }
+        Hairline()
+        Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Canvas(Modifier.size(72.dp)) {
+                drawCircle(Palette.Noir, style = Stroke(1.5f))
+                val s = size.minDimension
+                val p = appear.value
+                val a = Offset(s * 0.30f, s * 0.52f); val b = Offset(s * 0.44f, s * 0.66f); val c = Offset(s * 0.71f, s * 0.37f)
+                val p1 = (p / 0.4f).coerceAtMost(1f); val p2 = ((p - 0.4f) / 0.6f).coerceIn(0f, 1f)
+                drawLine(Palette.Noir, a, a + (b - a) * p1, 2.5f, cap = StrokeCap.Round)
+                if (p2 > 0f) drawLine(Palette.Noir, b, b + (c - b) * p2, 2.5f, cap = StrokeCap.Round)
+            }
+            Spacer(Modifier.height(28.dp))
+            Label("Commande confirmée")
+            Spacer(Modifier.height(12.dp))
+            Text("Merci pour votre commande", style = Type.Display, color = Palette.Noir, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "Votre paiement a été accepté. Un e-mail de confirmation a été envoyé à ${order.email}.",
+                style = Type.Body, color = Palette.Taupe, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(28.dp))
+            Column(Modifier.fillMaxWidth().background(Palette.Grege).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Label("Numéro de commande")
+                Spacer(Modifier.height(6.dp))
+                Text(order.number, style = Type.Title, color = Palette.Noir)
+            }
         }
-        Spacer(Modifier.height(32.dp))
-        Label("Transaction non aboutie", color = Palette.Refus)
-        Spacer(Modifier.height(12.dp))
-        Text("Paiement refusé", style = Type.Display.copy(fontSize = Type.Display.fontSize * 0.85f), color = Palette.Noir, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(18.dp))
-        Hairline(Modifier.width(40.dp))
-        Spacer(Modifier.height(18.dp))
-        Text(
-            "Votre établissement bancaire n'a pas autorisé ce paiement de ${formatPrice(total)}.",
-            style = Type.Body, color = Palette.TaupeClair, textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(28.dp))
-        Column(Modifier.fillMaxWidth().border(0.5.dp, Palette.Filet).padding(20.dp)) {
-            SummaryRow("Référence", ref)
-            SummaryRow("Motif", "Code 05 — ne pas honorer")
-            SummaryRow("Montant débité", "0 €")
+        Column(Modifier.padding(horizontal = 28.dp)) {
+            Label("Récapitulatif")
+            Spacer(Modifier.height(10.dp))
+            order.lines.forEach { line ->
+                Hairline()
+                Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    WatchPhoto(line.watch.photos.first(), Modifier.size(width = 64.dp, height = 80.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(line.watch.brand.uppercase(), style = Type.Label.copy(fontSize = Type.Label.fontSize * 0.9f), color = Palette.Taupe)
+                        Spacer(Modifier.height(3.dp))
+                        Text(line.watch.name, style = Type.Name, color = Palette.Noir)
+                        Text((line.watch.reference ?: line.watch.caseInfo) + if (line.quantity > 1) "  ×${line.quantity}" else "", style = Type.Small, color = Palette.Taupe)
+                    }
+                    Text(formatPrice(line.total), style = Type.Body, color = Palette.Noir)
+                }
+            }
+            Hairline()
+            Spacer(Modifier.height(10.dp))
+            SummaryRow("Livraison", "Offerte")
+            SummaryRow("Total payé TTC", formatPrice(order.total), strong = true)
+            Spacer(Modifier.height(30.dp))
+            Info("Date", fmt.format(order.date).replaceFirstChar { it.uppercase() })
+            Info("Client", order.customer)
+            Info("Paiement", order.payment)
+            Info("Mode de remise", order.delivery)
+            Info(
+                if (deliveryMode == 0) "Livraison estimée" else "Rendez-vous",
+                if (deliveryMode == 0) fmt.format(eta).replaceFirstChar { it.uppercase() } else "Un conseiller vous contactera sous 24 heures",
+            )
+            Info("Adresse", order.address)
+            Hairline()
+            Spacer(Modifier.height(32.dp))
+            BlackButton("Continuer mes achats", onContinue, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(28.dp))
+            Text(
+                "Vitrine de démonstration : aucun paiement réel n'a été effectué.",
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 24.dp),
+                style = Type.Small.copy(fontSize = Type.Small.fontSize * 0.85f), color = Palette.TaupeClair, textAlign = TextAlign.Center,
+            )
         }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "Aucun montant n'a été prélevé et votre panier est conservé. Vous pouvez réessayer avec une autre carte ou contacter votre banque.",
-            style = Type.Small, color = Palette.Taupe, textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(32.dp))
-        BlackButton("Réessayer avec une autre carte", onRetry, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        LineButton("Retour au panier", onCart, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(36.dp))
-        Text(
-            "Vitrine de démonstration : tous les paiements sont volontairement refusés.",
-            style = Type.Small.copy(fontSize = Type.Small.fontSize * 0.8f), color = Palette.TaupeClair, textAlign = TextAlign.Center,
-        )
+    }
+}
+
+@Composable
+private fun Info(label: String, value: String) {
+    Hairline()
+    Row(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
+        Text(label, style = Type.Small, color = Palette.Taupe, modifier = Modifier.weight(0.4f))
+        Text(value, style = Type.Body.copy(fontSize = Type.Small.fontSize * 1.05f), color = Palette.Noir, modifier = Modifier.weight(0.6f))
     }
 }
 
