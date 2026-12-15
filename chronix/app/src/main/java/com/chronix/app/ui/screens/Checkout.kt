@@ -140,7 +140,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         phone.filter { it.isDigit() }.length >= 9 && address.isNotBlank() && zip.length >= 4 && city.isNotBlank()
                     FormPage(
                         button = "Continuer vers le paiement",
-                        onButton = { if (valid) { showErrors = false; step = Step.PAYMENT } else showErrors = true },
+                        onButton = { showErrors = false; step = Step.PAYMENT },
                         total = total,
                     ) {
                         Label("Vos coordonnées")
@@ -184,7 +184,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                     val valid = digits.length in 15..16 && holder.isNotBlank() && expOk && cvc.length in 3..4
                     FormPage(
                         button = "Payer ${formatPrice(total)}",
-                        onButton = { if (valid) step = Step.PROCESSING else showErrors = true },
+                        onButton = { step = Step.PROCESSING },
                         total = total,
                         icon = Icons.Outlined.Lock,
                     ) {
@@ -219,11 +219,11 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         date = Date(),
                         lines = store.lines,
                         total = store.subtotal,
-                        customer = "$civility $first $last".trim(),
+                        customer = "$civility $first $last".trim().ifBlank { "—" },
                         email = email,
-                        address = "$address\n$zip $city\nFrance",
+                        address = listOf(address, "$zip $city".trim(), "France").filter { it.isNotBlank() }.joinToString("\n"),
                         delivery = if (mode == 0) "Transport sécurisé et assuré" else "Rendez-vous en salon privé",
-                        payment = "${cardBrand(digits)} •••• ${digits.takeLast(4)}",
+                        payment = if (digits.length >= 4) "${cardBrand(digits)} •••• ${digits.takeLast(4)}" else "Carte bancaire",
                     )
                     card = ""; cvc = ""; expiry = ""
                     store.clear()
@@ -273,12 +273,13 @@ private fun FormPage(
         }
         Column(Modifier.background(Palette.Blanc)) {
             Hairline()
-            Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("TOTAL TTC", style = Type.Label, color = Palette.Taupe)
-                    Text(formatPrice(total), style = Type.Price, color = Palette.Noir)
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("TOTAL TTC", style = Type.Label, color = Palette.Taupe, modifier = Modifier.weight(1f))
+                    Text(formatPrice(total), style = Type.Price, color = Palette.Noir, maxLines = 1, softWrap = false)
                 }
-                BlackButton(button, onButton)
+                Spacer(Modifier.height(12.dp))
+                BlackButton(button, onButton, Modifier.fillMaxWidth())
             }
         }
     }
@@ -493,7 +494,7 @@ internal fun Confirmed(order: Order, deliveryMode: Int, onContinue: () -> Unit) 
             Text("Merci pour votre commande", style = Type.Display, color = Palette.Noir, textAlign = TextAlign.Center)
             Spacer(Modifier.height(16.dp))
             Text(
-                "Votre paiement a été accepté. Un e-mail de confirmation a été envoyé à ${order.email}.",
+                "Votre paiement a été accepté. " + if (order.email.isNotBlank()) "Un e-mail de confirmation a été envoyé à ${order.email}." else "Un e-mail de confirmation vous sera adressé.",
                 style = Type.Body, color = Palette.Taupe, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(28.dp))
