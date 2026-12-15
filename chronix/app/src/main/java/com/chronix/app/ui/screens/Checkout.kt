@@ -405,48 +405,21 @@ private fun expiryValid(e: String): Boolean {
 
 @Composable
 private fun Processing(onDone: () -> Unit) {
-    val steps = listOf(
-        "Connexion sécurisée à votre banque",
-        "Authentification 3-D Secure",
-        "Demande d'autorisation",
-    )
-    var current by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        for (i in steps.indices) { current = i; delay(1400) }
-        delay(500)
-        onDone()
-    }
+    LaunchedEffect(Unit) { delay(3200); onDone() }
     val spin = rememberInfiniteTransition(label = "spin")
-    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart), label = "a")
+    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart), label = "a")
     Column(Modifier.fillMaxSize().padding(36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Canvas(Modifier.size(84.dp)) {
-            drawCircle(Palette.Filet, style = Stroke(1.5f))
-            drawArc(Palette.Noir, angle, 70f, false, style = Stroke(3f, cap = StrokeCap.Round))
-            // Petite aiguille au centre
+        // Petite horloge : une aiguille qui tourne
+        Canvas(Modifier.size(34.dp)) {
             val c = center
-            val r = size.minDimension / 2 * 0.55f
-            val a = Math.toRadians(angle * 2.0 - 90).toFloat()
-            drawLine(Palette.Noir, c, Offset(c.x + r * kotlin.math.cos(a), c.y + r * kotlin.math.sin(a)), 2f, cap = StrokeCap.Round)
-            drawCircle(Palette.Noir, 4f, c)
+            drawCircle(Palette.Noir, style = Stroke(1.4.dp.toPx()))
+            val r = size.minDimension / 2 * 0.62f
+            val a = Math.toRadians(angle - 90.0).toFloat()
+            drawLine(Palette.Noir, c, Offset(c.x + r * kotlin.math.cos(a), c.y + r * kotlin.math.sin(a)), 1.4.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(Palette.Noir, c, Offset(c.x, c.y - r * 0.6f), 1.4.dp.toPx(), cap = StrokeCap.Round)
         }
-        Spacer(Modifier.height(40.dp))
-        Text("Traitement de votre paiement", style = Type.Title, color = Palette.Noir, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(28.dp))
-        steps.forEachIndexed { i, label ->
-            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
-                    when {
-                        i < current -> Icon(Icons.Outlined.Check, null, tint = Palette.Noir, modifier = Modifier.size(14.dp))
-                        i == current -> Box(Modifier.size(6.dp).background(Palette.Noir))
-                        else -> Box(Modifier.size(5.dp).border(0.6.dp, Palette.Taupe))
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(label, style = Type.Body, color = if (i <= current) Palette.Noir else Palette.Taupe)
-            }
-        }
-        Spacer(Modifier.height(36.dp))
-        Text("Merci de ne pas quitter cette page.", style = Type.Small, color = Palette.Taupe)
+        Spacer(Modifier.height(18.dp))
+        Text("Paiement en cours…", style = Type.Body, color = Palette.Taupe)
     }
 }
 
