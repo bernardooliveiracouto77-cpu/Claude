@@ -405,9 +405,15 @@ private fun expiryValid(e: String): Boolean {
 
 @Composable
 private fun Processing(onDone: () -> Unit) {
-    LaunchedEffect(Unit) { delay(3200); onDone() }
-    val spin = rememberInfiniteTransition(label = "spin")
-    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart), label = "a")
+    // L'aiguille tourne, puis se fige un instant (comme un vrai terminal de paiement) avant la confirmation.
+    val hand = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        hand.animateTo(720f, tween(2400, easing = LinearEasing))
+        hand.animateTo(810f, tween(450, easing = LinearEasing))
+        delay(1600)
+        onDone()
+    }
+    val angle = hand.value
     Column(Modifier.fillMaxSize().padding(36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         // Petite horloge : une aiguille qui tourne
         Canvas(Modifier.size(34.dp)) {
