@@ -1,0 +1,57 @@
+name: Chronix — compiler l'APK
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["chronix/**", ".github/workflows/chronix.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: chronix
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Installer Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Compiler l'APK
+        run: gradle assembleDebug --stacktrace --no-daemon
+
+      - name: Renommer l'APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk ../chronix.apk
+
+      - name: Envoyer l'APK (artefact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronix-apk
+          path: chronix.apk
+
+      - name: Publier l'APK (lien fixe)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: chronix-latest
+          name: Chronix — dernière version
+          target_commitish: ${{ github.sha }}
+          body: |
+            APK de Chronix, vitrine de montres de luxe (build ${{ github.run_number }}, commit ${{ github.sha }}).
+            Sur le téléphone : touchez chronix.apk pour le télécharger, puis ouvrez-le pour l'installer.
+            Lien direct, toujours vers la dernière version :
+            https://github.com/${{ github.repository }}/releases/download/chronix-latest/chronix.apk
+          files: chronix.apk
+          make_latest: "false"

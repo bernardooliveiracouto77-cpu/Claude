@@ -3,6 +3,7 @@ name: Compiler l'APK
 on:
   push:
     branches: ["**"]
+    paths-ignore: ["chronix/**", ".github/workflows/chronix.yml"]
   workflow_dispatch:
 
 permissions:
