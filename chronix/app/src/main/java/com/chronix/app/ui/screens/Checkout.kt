@@ -77,6 +77,10 @@ import com.chronix.app.ui.theme.Sans
 import com.chronix.app.ui.theme.Type
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
+import androidx.compose.ui.window.Dialog
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.Info
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -98,7 +102,24 @@ internal data class Order(
     val address: String,
     val delivery: String,
     val payment: String,
+    /** Retrait en boutique (Click & Collect), sinon null. */
+    val pickup: Pickup? = null,
 )
+
+internal data class Pickup(val boutique: Boutique, val closed: Boolean)
+
+internal data class Boutique(val name: String, val address: String)
+
+private val boutiques = listOf(
+    Boutique("Paris · Place Vendôme", "12 place Vendôme\n75001 Paris"),
+    Boutique("Genève · Rue du Rhône", "48 rue du Rhône\n1204 Genève"),
+    Boutique("Monaco · Place du Casino", "Place du Casino\n98000 Monaco"),
+)
+
+/** Message affiché quand la boutique de préférence est fermée (paramètre testeur). */
+internal const val STORE_CLOSED_MESSAGE =
+    "Votre boutique de préférence est indisponible à l'heure locale pour des raisons de fermeture qui nous sont inconnues à ce moment. " +
+        "Il vous sera toutefois possible de récupérer votre commande demain."
 
 @Composable
 fun CheckoutScreen(store: Store, nav: NavHostController) {
@@ -115,6 +136,8 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
     var zip by rememberSaveable { mutableStateOf("") }
     var city by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf(0) }
+    var boutique by rememberSaveable { mutableStateOf(0) }
+    if (mode == 2 && !store.clickCollect) mode = 0
 
     // Paiement (jamais conservé)
     var card by remember { mutableStateOf("") }
@@ -158,7 +181,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         Field("Adresse e-mail", email, { email = it.trim() }, error = showErrors && !(email.contains("@") && email.contains(".")), keyboard = KeyboardType.Email)
                         Field("Téléphone", phone, { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(18) }, error = showErrors && phone.filter { it.isDigit() }.length < 9, keyboard = KeyboardType.Phone)
                         Spacer(Modifier.height(26.dp))
-                        Label("Adresse de livraison")
+                        Label(if (mode == 2) "Adresse de facturation" else "Adresse de livraison")
                         Field("Adresse", address, { address = it }, error = showErrors && address.isBlank(), caps = KeyboardCapitalization.Words)
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Field("Code postal", zip, { zip = it.filter { c -> c.isLetterOrDigit() }.take(8) }, Modifier.weight(0.4f), error = showErrors && zip.length < 4, keyboard = KeyboardType.Number)
@@ -171,6 +194,31 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         DeliveryOption("Transport sécurisé et assuré", "Remise contre signature sous 48 à 72 heures", "Offert", mode == 0) { mode = 0 }
                         Spacer(Modifier.height(10.dp))
                         DeliveryOption("Rendez-vous en salon privé", "Présentation de la pièce par un conseiller, sur rendez-vous", "Offert", mode == 1) { mode = 1 }
+                        if (store.clickCollect) {
+                            Spacer(Modifier.height(10.dp))
+                            DeliveryOption("Click & Collect", "Retrait en boutique aujourd'hui, à partir de 17 h", "Offert", mode == 2) { mode = 2 }
+                            AnimatedVisibility(mode == 2) {
+                                Column(Modifier.padding(top = 20.dp)) {
+                                    Label("Boutique de retrait")
+                                    Spacer(Modifier.height(6.dp))
+                                    boutiques.forEachIndexed { i, b ->
+                                        Row(
+                                            Modifier.fillMaxWidth().plainClick { boutique = i }.padding(vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(Modifier.size(14.dp).border(0.8.dp, if (i == boutique) Palette.Noir else Palette.Taupe, CircleShape), contentAlignment = Alignment.Center) {
+                                                if (i == boutique) Box(Modifier.size(6.dp).background(Palette.Noir, CircleShape))
+                                            }
+                                            Spacer(Modifier.width(14.dp))
+                                            Column {
+                                                Text(b.name, style = Type.Body, color = Palette.Noir)
+                                                Text(b.address.replace("\n", ", "), style = Type.Small, color = Palette.Taupe)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if (showErrors && !valid) {
                             Spacer(Modifier.height(18.dp))
                             Text("Merci de compléter les champs indiqués.", style = Type.Small, color = Palette.Refus)
@@ -235,7 +283,8 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         customer = "$civility $first $last".trim().ifBlank { "—" },
                         email = email,
                         address = listOf(address, "$zip $city".trim(), "France").filter { it.isNotBlank() }.joinToString("\n"),
-                        delivery = if (mode == 0) "Transport sécurisé et assuré" else "Rendez-vous en salon privé",
+                        delivery = when (mode) { 0 -> "Transport sécurisé et assuré"; 1 -> "Rendez-vous en salon privé"; else -> "Click & Collect" },
+                        pickup = if (mode == 2) Pickup(boutiques[boutique], closed = store.storeClosed) else null,
                         payment = if (digits.length >= 4) "${cardBrand(digits)} •••• ${digits.takeLast(4)}" else "Carte bancaire",
                     )
                     card = ""; cvc = ""; expiry = ""
@@ -431,6 +480,8 @@ private fun Processing(onDone: () -> Unit) {
 
 @Composable
 internal fun Confirmed(order: Order, deliveryMode: Int, onContinue: () -> Unit) {
+    var notice by rememberSaveable { mutableStateOf(order.pickup?.closed == true) }
+    if (notice) StoreClosedDialog { notice = false }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(900)) }
     val fmt = SimpleDateFormat("EEEE d MMMM yyyy", Locale.FRENCH)
@@ -461,6 +512,14 @@ internal fun Confirmed(order: Order, deliveryMode: Int, onContinue: () -> Unit) 
                 "Votre paiement a été accepté. " + if (order.email.isNotBlank()) "Un e-mail de confirmation a été envoyé à ${order.email}." else "Un e-mail de confirmation vous sera adressé.",
                 style = Type.Body, color = Palette.Taupe, textAlign = TextAlign.Center,
             )
+            if (order.pickup?.closed == true) {
+                Spacer(Modifier.height(24.dp))
+                Row(Modifier.fillMaxWidth().border(0.8.dp, Palette.Noir).padding(18.dp)) {
+                    Icon(Icons.Outlined.Info, null, tint = Palette.Noir, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(STORE_CLOSED_MESSAGE, style = Type.Small, color = Palette.Noir)
+                }
+            }
             Spacer(Modifier.height(28.dp))
             Column(Modifier.fillMaxWidth().background(Palette.Grege).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Label("Numéro de commande")
@@ -487,18 +546,29 @@ internal fun Confirmed(order: Order, deliveryMode: Int, onContinue: () -> Unit) 
             }
             Hairline()
             Spacer(Modifier.height(10.dp))
-            SummaryRow("Livraison", "Offerte")
+            SummaryRow(if (order.pickup != null) "Retrait en boutique" else "Livraison", "Offert" + if (order.pickup != null) "" else "e")
             SummaryRow("Total payé TTC", formatPrice(order.total), strong = true)
             Spacer(Modifier.height(30.dp))
             Info("Date", fmt.format(order.date).replaceFirstChar { it.uppercase() })
             Info("Client", order.customer)
             Info("Paiement", order.payment)
             Info("Mode de remise", order.delivery)
-            Info(
-                if (deliveryMode == 0) "Livraison estimée" else "Rendez-vous",
-                if (deliveryMode == 0) fmt.format(eta).replaceFirstChar { it.uppercase() } else "Un conseiller vous contactera sous 24 heures",
-            )
-            Info("Adresse", order.address)
+            val pickup = order.pickup
+            if (pickup != null) {
+                val day = Calendar.getInstance().apply { time = order.date; if (pickup.closed) add(Calendar.DAY_OF_MONTH, 1) }.time
+                Info(
+                    "Retrait",
+                    (if (pickup.closed) "Demain, " else "Aujourd'hui, ") + fmt.format(day) + (if (pickup.closed) ", à partir de 10 h" else ", à partir de 17 h"),
+                )
+                Info("Boutique", pickup.boutique.name + "\n" + pickup.boutique.address)
+                Info("Facturation", order.address)
+            } else {
+                Info(
+                    if (deliveryMode == 0) "Livraison estimée" else "Rendez-vous",
+                    if (deliveryMode == 0) fmt.format(eta).replaceFirstChar { it.uppercase() } else "Un conseiller vous contactera sous 24 heures",
+                )
+                Info("Adresse", order.address)
+            }
             Hairline()
             Spacer(Modifier.height(32.dp))
             BlackButton("Continuer mes achats", onContinue, Modifier.fillMaxWidth())
@@ -508,6 +578,21 @@ internal fun Confirmed(order: Order, deliveryMode: Int, onContinue: () -> Unit) 
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 24.dp),
                 style = Type.Small.copy(fontSize = Type.Small.fontSize * 0.85f), color = Palette.TaupeClair, textAlign = TextAlign.Center,
             )
+        }
+    }
+}
+
+@Composable
+private fun StoreClosedDialog(onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().background(Palette.Blanc).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Label("Retrait en boutique")
+            Spacer(Modifier.height(12.dp))
+            Text("Boutique indisponible", style = Type.Title, color = Palette.Noir, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(16.dp))
+            Text(STORE_CLOSED_MESSAGE, style = Type.Body, color = Palette.Encre, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(26.dp))
+            BlackButton("J'ai compris", onDismiss, Modifier.fillMaxWidth())
         }
     }
 }

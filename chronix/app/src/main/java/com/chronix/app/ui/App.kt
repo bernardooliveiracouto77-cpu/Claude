@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -47,6 +49,7 @@ import com.chronix.app.ui.screens.CheckoutScreen
 import com.chronix.app.ui.screens.DetailScreen
 import com.chronix.app.ui.screens.FavoritesScreen
 import com.chronix.app.ui.screens.HomeScreen
+import com.chronix.app.ui.screens.SettingsScreen
 import com.chronix.app.ui.screens.SplashScreen
 import com.chronix.app.ui.theme.Palette
 import com.chronix.app.ui.theme.Type
@@ -59,6 +62,7 @@ object Routes {
     const val FAVORITES = "favorites"
     const val CART = "cart"
     const val CHECKOUT = "checkout"
+    const val SETTINGS = "settings"
 
     fun catalog(filter: String = "") = "catalog?filter=$filter"
     fun detail(id: String) = "detail/$id"
@@ -105,6 +109,7 @@ fun ChronixApp(store: Store, skipSplash: Boolean = false, start: String = Routes
                     composable(Routes.FAVORITES) { FavoritesScreen(store, nav) }
                     composable(Routes.CART) { CartScreen(store, nav) }
                     composable(Routes.CHECKOUT) { CheckoutScreen(store, nav) }
+                    composable(Routes.SETTINGS) { SettingsScreen(store, nav) }
                 }
             }
         }
@@ -117,7 +122,7 @@ fun ChronixApp(store: Store, skipSplash: Boolean = false, start: String = Routes
 @Composable
 private fun Menu(store: Store, go: (String) -> Unit) {
     Column(
-        Modifier.fillMaxHeight().width(300.dp).background(Palette.Blanc).statusBarsPadding().padding(horizontal = 28.dp),
+        Modifier.fillMaxHeight().width(300.dp).background(Palette.Blanc).verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 28.dp),
     ) {
         Spacer(Modifier.height(22.dp))
         Wordmark()
@@ -129,10 +134,15 @@ private fun Menu(store: Store, go: (String) -> Unit) {
         Spacer(Modifier.height(8.dp))
         Catalog.brands.forEach { b -> MenuItem(b) { go(Routes.catalog("brand:$b")) } }
         Spacer(Modifier.height(26.dp))
+        Label("Écriture")
+        Spacer(Modifier.height(8.dp))
+        MenuItem("Montblanc") { go(Routes.catalog("pens")) }
+        Spacer(Modifier.height(26.dp))
         Hairline()
         Spacer(Modifier.height(16.dp))
         MenuItem("Favoris" + if (store.favorites.isNotEmpty()) " (${store.favorites.size})" else "") { go(Routes.FAVORITES) }
         MenuItem("Panier" + if (store.count > 0) " (${store.count})" else "") { go(Routes.CART) }
+        MenuItem("Paramètres") { go(Routes.SETTINGS) }
     }
 }
 

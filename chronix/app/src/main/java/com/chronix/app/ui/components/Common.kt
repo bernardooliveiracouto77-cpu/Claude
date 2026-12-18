@@ -62,6 +62,7 @@ fun WatchPhoto(name: String, modifier: Modifier = Modifier, contentScale: Conten
     val photo = rememberPhoto(name)
     Box(modifier.background(Palette.Blanc), contentAlignment = Alignment.Center) {
         if (photo != null) Image(photo.bitmap, description, Modifier.fillMaxSize(), contentScale = contentScale)
+        else androidx.compose.material3.Text("PHOTO À VENIR", style = Type.Label, color = Palette.TaupeClair)
     }
 }
 

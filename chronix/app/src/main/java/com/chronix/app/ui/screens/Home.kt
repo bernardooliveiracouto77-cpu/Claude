@@ -27,6 +27,7 @@ import com.chronix.app.data.Catalog
 import com.chronix.app.data.PATEK
 import com.chronix.app.data.Store
 import com.chronix.app.data.VC
+import com.chronix.app.data.MONTBLANC
 import com.chronix.app.ui.Routes
 import com.chronix.app.ui.components.Hairline
 import com.chronix.app.ui.components.Label
@@ -75,6 +76,7 @@ fun HomeScreen(store: Store, nav: NavHostController) {
             }
             item { Spacer(Modifier.height(64.dp)); BrandSection(store, nav, AP) }
             item { Spacer(Modifier.height(64.dp)); BrandSection(store, nav, VC) }
+            item { Spacer(Modifier.height(64.dp)); BrandSection(store, nav, MONTBLANC) }
             item { Footer() }
         }
     }
@@ -99,11 +101,12 @@ private fun Editorial(photo: String, ratio: Float, label: String, title: String,
 @Composable
 private fun BrandSection(store: Store, nav: NavHostController, brand: String) {
     val pieces = Catalog.watches.filter { it.brand == brand }
+    val pens = pieces.all { it.isPen }
     Column {
         Hairline(Modifier.padding(horizontal = 28.dp))
         Spacer(Modifier.height(40.dp))
         Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Label("${pieces.size} garde-temps")
+            Label(if (pens) "Écriture" else "${pieces.size} garde-temps")
             Spacer(Modifier.height(10.dp))
             Text(brand, style = Type.Display, color = Palette.Noir, textAlign = TextAlign.Center)
         }
@@ -114,7 +117,8 @@ private fun BrandSection(store: Store, nav: NavHostController, brand: String) {
             }
         }
         Spacer(Modifier.height(18.dp))
-        LineLink("Toutes les montres $brand", { nav.navigate(Routes.catalog("brand:$brand")) }, Modifier.padding(horizontal = 28.dp))
+        if (pens) LineLink("Tous les instruments d'écriture", { nav.navigate(Routes.catalog("pens")) }, Modifier.padding(horizontal = 28.dp))
+        else LineLink("Toutes les montres $brand", { nav.navigate(Routes.catalog("brand:$brand")) }, Modifier.padding(horizontal = 28.dp))
     }
 }
 

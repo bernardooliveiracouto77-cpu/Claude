@@ -2,7 +2,10 @@ package com.chronix.app.data
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 data class CartLine(val watch: Watch, val quantity: Int) {
     val total get() = watch.price * quantity
@@ -14,6 +17,20 @@ class Store(context: Context) {
 
     private val quantities = mutableStateMapOf<String, Int>()
     val favorites = mutableStateListOf<String>()
+
+    // ——— Paramètres testeur ———
+    private var _clickCollect by mutableStateOf(prefs.getBoolean("clickCollect", false))
+    private var _storeClosed by mutableStateOf(prefs.getBoolean("storeClosed", false))
+
+    /** Propose le retrait en boutique le jour même pendant la commande. */
+    var clickCollect: Boolean
+        get() = _clickCollect
+        set(v) { _clickCollect = v; prefs.edit().putBoolean("clickCollect", v).apply() }
+
+    /** Simule une boutique fermée : le retrait est reporté au lendemain. */
+    var storeClosed: Boolean
+        get() = _storeClosed
+        set(v) { _storeClosed = v; prefs.edit().putBoolean("storeClosed", v).apply() }
 
     init {
         prefs.getString("cart", "")!!.split(";").filter { it.contains("=") }.forEach {

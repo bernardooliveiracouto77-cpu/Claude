@@ -5,6 +5,7 @@ private fun specs(vararg pairs: Pair<String, String>) = pairs.map { Spec(it.firs
 const val PATEK = "Patek Philippe"
 const val AP = "Audemars Piguet"
 const val VC = "Vacheron Constantin"
+const val MONTBLANC = "Montblanc"
 
 /**
  * Catalogue de la vitrine.
@@ -447,7 +448,33 @@ object Catalog {
             photos = listOf("vc-celestia"),
             onRequest = true,
         ),
+
+        // ——— Écriture ———
+        Watch(
+            id = "montblanc-meisterstuck-classique", brand = MONTBLANC, collection = "Meisterstück", name = "Classique stylo-bille",
+            reference = "MB10883", caseInfo = "Résine noire · finitions dorées", price = 370, officialPrice = false,
+            description = "Dessiné en 1924, le Meisterstück est l'instrument d'écriture emblématique de Montblanc. " +
+                "La version Classique stylo-bille associe la résine précieuse noire aux finitions plaquées or, " +
+                "avec l'emblème de la maison au sommet du capuchon.",
+            specs = specs(
+                "Type" to "Stylo-bille, mécanisme rotatif",
+                "Matière" to "Résine précieuse noire",
+                "Finitions" to "Plaquées or : anneaux, agrafe et embout",
+                "Emblème" to "Étoile Montblanc en résine précieuse blanche",
+                "Recharge" to "Montblanc stylo-bille, noir, pointe M",
+                "Longueur" to "Environ 140 mm",
+                "Gravure" to "Possible sur l'agrafe ou le corps",
+            ),
+            photos = listOf("montblanc-meisterstuck-classique"),
+            category = Category.PEN,
+        ),
     )
+
+    /** Montres seules (le catalogue principal). */
+    val timepieces get() = watches.filter { it.category == Category.WATCH }
+
+    /** Instruments d'écriture. */
+    val pens get() = watches.filter { it.category == Category.PEN }
 
     fun byId(id: String): Watch? = watches.firstOrNull { it.id == id }
 }

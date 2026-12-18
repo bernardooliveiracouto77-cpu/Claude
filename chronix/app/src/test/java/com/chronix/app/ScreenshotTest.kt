@@ -15,6 +15,8 @@ import com.chronix.app.ui.Routes
 import com.chronix.app.ui.screens.DetailScreen
 import com.chronix.app.ui.screens.Confirmed
 import com.chronix.app.ui.screens.Order
+import com.chronix.app.ui.screens.Pickup
+import com.chronix.app.ui.screens.Boutique
 import com.chronix.app.data.CartLine
 import com.chronix.app.data.Catalog
 import com.chronix.app.ui.theme.ChronixTheme
@@ -63,6 +65,12 @@ class ScreenshotTest {
         it.add(Catalog.byId("patek-5811-1g")!!); it.add(Catalog.byId("vc-tourbillon-acier")!!)
     }
     @Test fun checkout() = app("5_checkout", Routes.CHECKOUT) { it.add(Catalog.byId("patek-6119r")!!) }
+    @Test fun settings() = app("7_settings", Routes.SETTINGS) { it.clickCollect = true; it.storeClosed = true }
+    @Test fun pens() = app("8_pens", Routes.catalog("pens"))
+    @Test fun pickupClosed() {
+        rule.setContent { ChronixTheme { Box(Modifier.fillMaxSize().background(Palette.Blanc)) { Confirmed(Order("CHX-2026-731406", java.util.Date(), listOf(CartLine(Catalog.byId("montblanc-meisterstuck-classique")!!, 1)), 370, "M. Jean Dupont", "", "12 avenue Montaigne\n75008 Paris\nFrance", "Click & Collect", "Visa •••• 4242", Pickup(Boutique("Paris · Place Vendôme", "12 place Vendôme\n75001 Paris"), true)), 2) {} } } }
+        save("9_pickup_closed")
+    }
     @Test fun payment() {
         app("5b_payment_before", Routes.CHECKOUT) { it.add(Catalog.byId("patek-6300g")!!) }
         rule.onNodeWithText("CONTINUER VERS LE PAIEMENT", substring = true, ignoreCase = true).performClick()

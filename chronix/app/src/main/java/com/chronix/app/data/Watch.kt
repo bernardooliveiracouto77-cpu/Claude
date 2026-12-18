@@ -1,5 +1,7 @@
 package com.chronix.app.data
 
+enum class Category { WATCH, PEN }
+
 data class Spec(val label: String, val value: String)
 
 data class Watch(
@@ -21,7 +23,9 @@ data class Watch(
     /** Fichiers de assets/photos, sans extension : la première est la vue de face. */
     val photos: List<String>,
     val onRequest: Boolean = false,
+    val category: Category = Category.WATCH,
 ) {
+    val isPen get() = category == Category.PEN
     val title get() = reference ?: name
 }
 

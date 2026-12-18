@@ -43,7 +43,9 @@ fun CatalogScreen(store: Store, nav: NavHostController, initialFilter: String) {
     var brand by rememberSaveable { mutableStateOf(initialFilter.removePrefix("brand:").takeIf { initialFilter.startsWith("brand:") } ?: "") }
     var sort by rememberSaveable { mutableStateOf(if (initialFilter == "sort:desc") 2 else 0) }
 
-    val list = Catalog.watches.filter { brand.isEmpty() || it.brand == brand }.let { l ->
+    val pens = initialFilter == "pens"
+    val source = if (pens) Catalog.pens else Catalog.timepieces
+    val list = source.filter { pens || brand.isEmpty() || it.brand == brand }.let { l ->
         when (sort) {
             1 -> l.sortedBy { it.price }
             2 -> l.sortedByDescending { it.price }
@@ -62,11 +64,11 @@ fun CatalogScreen(store: Store, nav: NavHostController, initialFilter: String) {
         ) {
             item(span = { GridItemSpan(2) }) {
                 Column(Modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Label("${list.size} garde-temps")
+                    Label(if (pens) "${list.size} instrument${if (list.size > 1) "s" else ""} d'écriture" else "${list.size} garde-temps")
                     Spacer(Modifier.height(10.dp))
-                    Text(brand.ifEmpty { "Toutes les montres" }, style = Type.Display, color = Palette.Noir, textAlign = TextAlign.Center)
+                    Text(if (pens) "Écriture" else brand.ifEmpty { "Toutes les montres" }, style = Type.Display, color = Palette.Noir, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(26.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(22.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    if (!pens) LazyRow(horizontalArrangement = Arrangement.spacedBy(22.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
                         items(listOf("") + Catalog.brands) { b -> Tab(if (b.isEmpty()) "Toutes" else b, b == brand) { brand = b } }
                     }
                     Spacer(Modifier.height(18.dp))
