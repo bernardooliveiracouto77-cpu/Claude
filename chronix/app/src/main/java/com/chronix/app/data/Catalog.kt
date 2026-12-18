@@ -465,7 +465,7 @@ object Catalog {
                 "Longueur" to "Environ 140 mm",
                 "Gravure" to "Possible sur l'agrafe ou le corps",
             ),
-            photos = listOf("montblanc-meisterstuck-classique"),
+            photos = listOf("montblanc-meisterstuck-classique", "montblanc-meisterstuck-classique-2", "montblanc-meisterstuck-classique-3"),
             category = Category.PEN,
         ),
     )
