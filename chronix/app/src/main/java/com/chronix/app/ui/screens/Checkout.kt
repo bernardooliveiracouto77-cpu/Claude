@@ -110,16 +110,12 @@ internal data class Pickup(val boutique: Boutique, val closed: Boolean)
 
 internal data class Boutique(val name: String, val address: String)
 
-private val boutiques = listOf(
-    Boutique("Paris · Place Vendôme", "12 place Vendôme\n75001 Paris"),
-    Boutique("Genève · Rue du Rhône", "48 rue du Rhône\n1204 Genève"),
-    Boutique("Monaco · Place du Casino", "Place du Casino\n98000 Monaco"),
-)
+private val boutiques = listOf(Boutique("Heure Locale", "Votre boutique de préférence"))
 
 /** Message affiché quand la boutique de préférence est fermée (paramètre testeur). */
 internal const val STORE_CLOSED_MESSAGE =
-    "Votre boutique de préférence est indisponible à l'heure locale pour des raisons de fermeture qui nous sont inconnues à ce moment. " +
-        "Il vous sera toutefois possible de récupérer votre commande demain."
+    "Votre boutique de préférence Heure Locale est indisponible pour des raisons de fermetures qui nous sont inconnues à ce moment. " +
+        "Il sera toutefois possible de récupérer votre commande demain."
 
 @Composable
 fun CheckoutScreen(store: Store, nav: NavHostController) {
@@ -196,7 +192,7 @@ fun CheckoutScreen(store: Store, nav: NavHostController) {
                         DeliveryOption("Rendez-vous en salon privé", "Présentation de la pièce par un conseiller, sur rendez-vous", "Offert", mode == 1) { mode = 1 }
                         if (store.clickCollect) {
                             Spacer(Modifier.height(10.dp))
-                            DeliveryOption("Click & Collect", "Retrait en boutique aujourd'hui, à partir de 17 h", "Offert", mode == 2) { mode = 2 }
+                            DeliveryOption("Click & Collect", "Retrait le jour même chez Heure Locale, à partir de 17 h", "Offert", mode == 2) { mode = 2 }
                             AnimatedVisibility(mode == 2) {
                                 Column(Modifier.padding(top = 20.dp)) {
                                     Label("Boutique de retrait")

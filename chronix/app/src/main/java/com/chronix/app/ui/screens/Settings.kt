@@ -62,7 +62,7 @@ fun SettingsScreen(store: Store, nav: NavHostController) {
             Hairline()
             SettingRow(
                 title = "Boutique indisponible",
-                text = if (store.clickCollect) "Simule la fermeture imprévue de votre boutique de préférence : le retrait est reporté au lendemain."
+                text = if (store.clickCollect) "Simule la fermeture imprévue de votre boutique de préférence Heure Locale : le retrait est reporté au lendemain."
                 else "Activez d'abord le Click & Collect.",
                 checked = store.storeClosed,
                 enabled = store.clickCollect,
