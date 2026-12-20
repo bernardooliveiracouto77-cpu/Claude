@@ -137,18 +137,24 @@
   // ======================================================================
   // 1. Couper : grand carton ouvert + ciseaux
   // ======================================================================
-  function sceneCut(svg) {
+  function sceneCut(svg, p = {}) {
     const S = new Scene(svg, { ...CAM, scale: 27.5, cx: 200, cy: 200 });
     const W = 7.0, D = 5.0, H = 4.5, t = 0.13, fl = 2.5;
     const x0 = -W / 2, x1 = W / 2, y0 = -D / 2, y1 = D / 2;
     const FL = { top: M.kraft, bottom: M.kraftIn, all: M.edge };
 
+    const fo = p.flaps ?? [1, 1, 1, 1];
+    const FA = [104 * fo[0], 114 * fo[1], 122 * fo[2], 128 * fo[3]];
     const flaps = {
-      back: flap([x1, y1 - t, H], [x0, y1 - t, H], [0, -1, 0], 104, fl, t, FL),
-      left: flap([x0 + t, y1, H], [x0 + t, y0, H], [1, 0, 0], 114, fl, t, FL),
-      front: flap([x0, y0 + t, H], [x1, y0 + t, H], [0, 1, 0], 122, fl, t, FL),
-      right: flap([x1 - t, y0, H], [x1 - t, y1, H], [-1, 0, 0], 128, fl, t, FL),
+      back: flap([x1, y1 - t, H], [x0, y1 - t, H], [0, -1, 0], FA[0], fl, t, FL),
+      left: flap([x0 + t, y1, H], [x0 + t, y0, H], [1, 0, 0], FA[1], fl, t, FL),
+      front: flap([x0, y0 + t, H], [x1, y0 + t, H], [0, 1, 0], FA[2], fl, t, FL),
+      right: flap([x1 - t, y0, H], [x1 - t, y1, H], [-1, 0, 0], FA[3], fl, t, FL),
     };
+    // volets du fond : derrière l'intérieur s'ils sont ouverts, par-dessus s'ils sont rabattus
+    const backOpen = [], backClosed = [];
+    (FA[0] >= 90 ? backOpen : backClosed).push(flaps.back);
+    (FA[1] >= 90 ? backOpen : backClosed).push(flaps.left);
 
     stage(S, 0.6, 0.4, 8.2, '#D3DCEA', 0.9);
     const pts = [];
@@ -157,7 +163,7 @@
     S.shadow(pts, { len: 0.42, opacity: 0.14, blur: 9 });
     S.contact([[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]], { opacity: 0.3, blur: 2.2 });
 
-    drawSorted(S, [flaps.back, flaps.left]);
+    drawSorted(S, backOpen);
 
     // intérieur
     const zf = 0.12;
@@ -202,30 +208,35 @@
     }
 
     // ligne de coupe : fente (déjà coupé) puis pointillés
-    const zc = 2.2, xs = 0.95;
+    const zc = 2.2, xs = p.cut ?? 0.95;
     const slit = (a, b) => {
       S.line([a, b], { stroke: '#4C2C12', sw: 3 });
       S.line([V.add(a, [0, 0, -0.08]), V.add(b, [0, 0, -0.08])], { stroke: '#F2CB93', sw: 1.1, opacity: 0.9 });
     };
-    slit([xs, y0, zc], [x1, y0, zc]);
-    slit([x1, y0, zc], [x1, y1, zc]);
-    S.line([[x0 + 0.42, y0, zc], [xs - 2.5, y0, zc]], { stroke: '#FFFFFF', sw: 3.2, dash: '7 8' });
+    if (xs < x1 - 0.05) slit([xs, y0, zc], [x1, y0, zc]);
+    if (p.rightSlit !== false) slit([x1, y0, zc], [x1, y1, zc]);
+    const dashEnd = Math.min(xs - 2.5, x1 - 0.3);
+    if (dashEnd > x0 + 0.7) S.line([[x0 + 0.42, y0, zc], [dashEnd, y0, zc]], { stroke: '#FFFFFF', sw: 3.2, dash: '7 8', opacity: p.dashOp ?? 1 });
 
-    drawSorted(S, [flaps.front, flaps.right]);
+    drawSorted(S, [...backClosed, flaps.front, flaps.right]);
 
     // ciseaux alignés sur la ligne de coupe
     const piv = S.P([xs, y0, zc]);
     const dv = S.Pl([1, 0, 0]);
     const ang = Math.atan2(dv[1], dv[0]) / D2R;
-    const sc = mk('g', { transform: `translate(${piv[0].toFixed(2)} ${piv[1].toFixed(2)}) rotate(${ang.toFixed(2)}) scale(-0.54 0.54)` }, S.root);
-    scissors(sc, S);
+    const so = p.scissors ?? {};
+    if ((so.op ?? 1) > 0) {
+      const off = so.off ?? [0, 0];
+      const sc = mk('g', { opacity: so.op ?? 1, transform: `translate(${(piv[0] + off[0]).toFixed(2)} ${(piv[1] + off[1]).toFixed(2)}) rotate(${(ang + (so.rot ?? 0)).toFixed(2)}) scale(${-0.54 * (so.scale ?? 1)} ${0.54 * (so.scale ?? 1)})` }, S.root);
+      scissors(sc, S, so.snip ?? 13);
+    }
 
-    S.fit(STEP_BOX, { ay: 1 });
+    S.fit(STEP_BOX, { ay: 1, lock: p.lock });
     return S;
   }
 
   // Ciseaux vectoriels (repère local : pivot en 0,0, lames vers +x)
-  function scissors(g, S) {
+  function scissors(g, S, snip = 13) {
     const gid = (p) => S.id(p);
     const steel = gid('stl');
     const sg = mk('linearGradient', { id: steel, x1: 0, y1: 0, x2: 0, y2: 1 }, S.defs);
@@ -240,7 +251,7 @@
 
     const piece = (sign) => {
       // sign = -1 : lame du haut / anneau du bas ; +1 : l'inverse
-      const p = mk('g', { transform: `rotate(${sign * 13})` }, g);
+      const p = mk('g', { transform: `rotate(${sign * snip})` }, g);
       const s = -sign; // côté de l'anneau
       // tige + anneau
       mk('path', { d: `M-6 ${s * 4} C-26 ${s * 8} -40 ${s * 22} -52 ${s * 34}`, fill: 'none', stroke: `url(#${red})`, 'stroke-width': 15, 'stroke-linecap': 'round' }, p);
@@ -263,42 +274,69 @@
   // ======================================================================
   // 2. Plier : feuille de carton qui se replie (images fantômes)
   // ======================================================================
-  function sceneFold(svg) {
+  function sceneFold(svg, p = {}) {
     const S = new Scene(svg, { ...CAM, scale: 37, cx: 200, cy: 200 });
     const Lh = 3.6, Wd = 5.0, t = 0.16, y0 = -Wd / 2;
     const FL = { top: M.kraft, bottom: M.kraftIn, all: M.edge };
+    const crease = (a, b) => S.line([a, b], { stroke: '#FFFFFF', sw: 3, dash: '7 8', opacity: 0.95 });
+    const arcArrow = (cx, r, from, to, prog, op) => {
+      if (prog <= 0.02 || op <= 0.01) return;
+      const yA = y0 - 0.5, pts = [];
+      const end = from + (to - from) * prog;
+      const n = Math.max(3, Math.ceil(Math.abs(end - from) / 4));
+      for (let i = 0; i <= n; i++) { const a = from + ((end - from) * i) / n; pts.push(S.P([cx + Math.cos(a * D2R) * r, yA, t + Math.sin(a * D2R) * r])); }
+      motionArrow(S.root, pts, { w: 7, color: BLUE, fade: true, S, fadeAt: 0.42, opacity: op });
+    };
+    const ghostsOf = (list, mk3) => {
+      for (const [al, op] of list) {
+        const g = S.group({ opacity: op });
+        S.into(g, () => { const h = mk3(al); S.drawFaces(S.boxFaces(h.o, h.a, h.b, h.c, { all: M.kraftIn })); });
+      }
+    };
 
     stage(S, 0.4, 0.3, 8.6, '#D3DCEA', 0.9);
-    const piv = [0, 0, t / 2];
-    const half = (alpha) => {
-      const a = -alpha * D2R;
-      return { o: rotP([0, y0, 0], piv, [0, 1, 0], a), a: rotV([Lh, 0, 0], [0, 1, 0], a), b: [0, Wd, 0], c: rotV([0, 0, t], [0, 1, 0], a), mats: FL };
-    };
-    const cur = half(100);
-    const fixed = { o: [-Lh, y0, 0], a: [Lh, 0, 0], b: [0, Wd, 0], c: [0, 0, t] };
-    S.shadow([...boxPts(fixed), ...boxPts(cur)], { len: 0.36, opacity: 0.13, blur: 8 });
-    S.contact([[-Lh, y0, 0], [0, y0, 0], [0, -y0, 0], [-Lh, -y0, 0]], { opacity: 0.26, blur: 2 });
 
-    S.aabb(-Lh, y0, 0, 0, -y0, t, FL);
-    S.line([[-Lh / 2, y0 + 0.3, t + 0.01], [-Lh / 2, -y0 - 0.3, t + 0.01]], { stroke: '#FFFFFF', sw: 3, dash: '7 8', opacity: 0.95 });
+    if (p.alpha2 == null) {
+      // premier pli
+      const piv = [0, 0, t / 2];
+      const half = (alpha) => {
+        const a = -alpha * D2R;
+        return { o: rotP([0, y0, 0], piv, [0, 1, 0], a), a: rotV([Lh, 0, 0], [0, 1, 0], a), b: [0, Wd, 0], c: rotV([0, 0, t], [0, 1, 0], a), mats: FL };
+      };
+      const cur = half(p.alpha ?? 100);
+      const fixed = { o: [-Lh, y0, 0], a: [Lh, 0, 0], b: [0, Wd, 0], c: [0, 0, t] };
+      S.shadow([...boxPts(fixed), ...boxPts(cur)], { len: 0.36, opacity: 0.13, blur: 8 });
+      S.contact([[-Lh, y0, 0], [Lh * Math.max(0, Math.cos((p.alpha ?? 100) * D2R)), y0, 0], [Lh * Math.max(0, Math.cos((p.alpha ?? 100) * D2R)), -y0, 0], [-Lh, -y0, 0]], { opacity: 0.26, blur: 2 });
 
-    // images fantômes (trajectoire passée)
-    for (const [al, op] of [[14, 0.2], [38, 0.3], [64, 0.42]]) {
-      const g = S.group({ opacity: op });
-      S.into(g, () => { const h = half(al); S.drawFaces(S.boxFaces(h.o, h.a, h.b, h.c, { all: M.kraftIn })); });
-    }
-    S.drawFaces(S.boxFaces(cur.o, cur.a, cur.b, cur.c, cur.mats));
-    {
+      S.aabb(-Lh, y0, 0, 0, -y0, t, FL);
+      crease([-Lh / 2, y0 + 0.3, t + 0.01], [-Lh / 2, -y0 - 0.3, t + 0.01]);
+      // images fantômes (trajectoire passée)
+      ghostsOf(p.ghosts ?? [[14, 0.2], [38, 0.3], [64, 0.42]], half);
+      S.drawFaces(S.boxFaces(cur.o, cur.a, cur.b, cur.c, cur.mats));
       const mid = V.add(cur.o, V.mul(cur.a, 0.5));
-      S.line([V.add(mid, [0, 0.3, 0]), V.add(mid, [0, Wd - 0.3, 0])].map((p) => V.add(p, V.mul(V.norm(cur.c), -0.01))), { stroke: '#FFFFFF', sw: 3, dash: '7 8', opacity: 0.95 });
+      const nn = V.mul(V.norm(cur.c), (p.alpha ?? 100) > 46 ? -0.01 : 1.01 * t / t);
+      if ((p.alpha ?? 100) > 46) crease(...[V.add(mid, [0, 0.3, 0]), V.add(mid, [0, Wd - 0.3, 0])].map((q) => V.add(q, nn)));
+      arcArrow(0, Lh + 1.0, 14, 166, p.arc ?? 1, p.arcOp ?? 1);
+    } else {
+      // second pli : la feuille déjà pliée en deux se replie encore
+      const T2 = 2 * t, hx = -Lh / 2;
+      const piv2 = [hx, 0, T2];
+      const stackM = { top: M.kraftIn, bottom: M.kraft, all: M.edge };
+      const mov = (al) => {
+        const a = al * D2R;
+        return { o: rotP([-Lh, y0, 0], piv2, [0, 1, 0], a), a: rotV([Lh / 2, 0, 0], [0, 1, 0], a), b: [0, Wd, 0], c: rotV([0, 0, T2], [0, 1, 0], a), mats: stackM };
+      };
+      const cur = mov(p.alpha2);
+      const fixed = { o: [hx, y0, 0], a: [-hx, 0, 0], b: [0, Wd, 0], c: [0, 0, T2] };
+      S.shadow([...boxPts(fixed), ...boxPts(cur)], { len: 0.36, opacity: 0.13, blur: 8 });
+      S.contact([[Math.min(hx, hx - (Lh / 2) * Math.cos(p.alpha2 * D2R)), y0, 0], [0, y0, 0], [0, -y0, 0], [Math.min(hx, hx - (Lh / 2) * Math.cos(p.alpha2 * D2R)), -y0, 0]], { opacity: 0.26, blur: 2 });
+      S.box(fixed.o, fixed.a, fixed.b, fixed.c, stackM);
+      ghostsOf(p.ghosts2 ?? [], mov);
+      S.drawFaces(S.boxFaces(cur.o, cur.a, cur.b, cur.c, cur.mats));
+      arcArrow(hx, Lh / 2 + 1.0, 166, 14, p.arc2 ?? 0, p.arc2Op ?? 1);
     }
-    // trajectoire complète
-    const r = Lh + 1.0, yA = y0 - 0.5;
-    const arc = [];
-    for (let a = 14; a <= 166; a += 8) arc.push(S.P([Math.cos(a * D2R) * r, yA, t / 2 + Math.sin(a * D2R) * r]));
-    motionArrow(S.root, arc, { w: 7, color: BLUE, fade: true, S, fadeAt: 0.42 });
 
-    S.fit(STEP_BOX, { ay: 1 });
+    S.fit(STEP_BOX, { ay: 1, lock: p.lock });
     return S;
   }
 
@@ -340,11 +378,13 @@
     S.shadow([...B, ...T, ...lidParts.flatMap(boxPts)], { len: 0.3, opacity: 0.15, blur: 9 });
     S.contact([[x0 + tap - 0.1, y0 + tap - 0.1, 0], [x1 - tap + 0.1, y0 + tap - 0.1, 0], [x1 - tap + 0.1, y1 - tap + 0.5, 0], [x0 + tap - 0.1, y1 - tap + 0.5, 0]], { opacity: 0.34, blur: 2.6 });
 
-    {
+    const drawLid = () => {
       const faces = [...lidParts, ...ribs].flatMap((p) => S.boxFaces(p.o, p.a, p.b, p.c, p.mats));
       faces.sort((p, q) => p.depth - q.depth);
       S.drawFaces(faces);
-    }
+    };
+    const lidBehind = alpha >= 92 * D2R;
+    if (lidBehind) drawLid();
 
     // roue droite
     const wr = 1.05, wy = y1 - tap + 0.2, wz = wr + 0.02;
@@ -396,6 +436,7 @@
 
     for (const b of [rimRight, rimFront]) S.drawFaces(S.boxFaces(b.o, b.a, b.b, b.c, b.mats));
     S.line([[x0 - rimOut, y0 - rimOut, Zt], [x1 + rimOut, y0 - rimOut, Zt]], { stroke: '#8494B4', sw: 1.4, opacity: 0.75 });
+    if (!lidBehind) drawLid();
 
     if (o.front) o.front(S, geo);
     return geo;
@@ -416,7 +457,9 @@
       const y = yb - (yb - yf) * f;
       const rise = (o.rise0 ?? 3.4) - (o.riseD ?? 1.3) * f + jit[i % 8];
       const xa = g.x0 + g.wall + 0.34 + ins[i % 8] + sh[i % 8], xb = g.x1 - g.wall - 0.34 - ins[(i + 3) % 8] + sh[i % 8];
-      const z0 = g.base + 0.6, top = g.Zt + rise, h = top - z0;
+      const dz = o.dz ? (o.dz[i] ?? 0) : 0;
+      if (dz > 60) continue; // pas encore entrée dans le cadre
+      const z0 = g.base + 0.6 + dz, top = g.Zt + rise + dz, h = top - z0;
       const c = [0, Math.sin(tilt) * h, Math.cos(tilt) * h];
       const m = mats[i % 3];
       const fx = [0.38, 0.62, 0.45, 0.7, 0.33, 0.56, 0.4, 0.66][i % 8];
@@ -437,46 +480,72 @@
   // ======================================================================
   // 3. Déposer : conteneur + carton plié qui descend
   // ======================================================================
-  function sceneDrop(svg) {
+  // Points denses le long d'une courbe Catmull-Rom (pour tracer une flèche progressivement)
+  function densify(pts, per = 12) {
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      for (let k = 0; k < per; k++) {
+        const t = k / per, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1].map((j) => 0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)));
+      }
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+
+  function sceneDrop(svg, p = {}) {
     const S = new Scene(svg, { ...CAM, scale: 15.5, cx: 200, cy: 200 });
     stage(S, 0.5, 0.6, 10.4, '#D3DCEA', 0.9);
-    let bundle;
+    const dz = p.dz ?? 0;
     const geo = drawBin(S, {
-      lid: 114,
+      lid: p.lid ?? 114,
       inside(S, g) {
         neatSheets(S, g, { n: 4, rise0: -0.3, riseD: 0.3 });
-        const mk3 = (dz, mats) => ({ o: [-2.35, -0.55, g.Zt - 1.6 + dz], a: [4.7, 0, 0], b: [0, 0.66, 0], c: [0, 0, 4.9], mats });
-        bundle = mk3(0, { front: M.kraft, back: M.kraft, top: M.edge, all: M.edge });
-        S.drawFaces(S.boxFaces(bundle.o, bundle.a, bundle.b, bundle.c, bundle.mats));
-        const top0 = V.add(bundle.o, bundle.c);
-        for (const f of [0.34, 0.67]) S.line([V.add(top0, [0.12, 0.66 * f, 0.01]), V.add(top0, [4.58, 0.66 * f, 0.01])], { stroke: '#B88752', sw: 1, opacity: 0.9 });
+        const mk3 = (z, mats) => ({ o: [-2.35, -0.55, g.Zt - 1.6 + z], a: [4.7, 0, 0], b: [0, 0.66, 0], c: [0, 0, 4.9], mats });
+        for (const [gz, op] of p.ghosts ?? []) {
+          const gg = S.group({ opacity: op });
+          S.into(gg, () => { const b = mk3(gz, { all: M.kraftIn }); S.drawFaces(S.boxFaces(b.o, b.a, b.b, b.c, b.mats)); });
+        }
+        if ((p.bundleOp ?? 1) > 0) {
+          const gg = S.group({ opacity: p.bundleOp ?? 1 });
+          S.into(gg, () => {
+            const bundle = mk3(dz, { front: M.kraft, back: M.kraft, top: M.edge, all: M.edge });
+            S.drawFaces(S.boxFaces(bundle.o, bundle.a, bundle.b, bundle.c, bundle.mats));
+            const top0 = V.add(bundle.o, bundle.c);
+            for (const f of [0.34, 0.67]) S.line([V.add(top0, [0.12, 0.66 * f, 0.01]), V.add(top0, [4.58, 0.66 * f, 0.01])], { stroke: '#B88752', sw: 1, opacity: 0.9 });
+          });
+        }
       },
     });
     // flèche courbe qui plonge dans le conteneur
-    const a = S.P([geo.x0 - 1.4, geo.y0, geo.Zt + 6.2]);
-    const b = S.P([geo.x0 - 2.0, geo.y0, geo.Zt + 3.4]);
-    const c = S.P([geo.x0 - 1.0, geo.y0, geo.Zt + 1.2]);
-    const d = S.P([geo.x0 + 0.6, geo.y0, geo.Zt + 0.1]);
-    motionArrow(S.root, [a, b, c, d], { w: 7, color: BLUE, fade: true, S, fadeAt: 0.5 });
+    const prog = p.arrow ?? 1;
+    if (prog > 0.02 && (p.arrowOp ?? 1) > 0.01) {
+      const ctrl = [
+        S.P([geo.x0 - 1.4, geo.y0, geo.Zt + 6.2]), S.P([geo.x0 - 2.0, geo.y0, geo.Zt + 3.4]),
+        S.P([geo.x0 - 1.0, geo.y0, geo.Zt + 1.2]), S.P([geo.x0 + 0.6, geo.y0, geo.Zt + 0.1]),
+      ];
+      const pts = prog >= 1 ? ctrl : densify(ctrl).slice(0, Math.max(3, Math.round(densify(ctrl).length * prog)));
+      motionArrow(S.root, pts, { w: 7, color: BLUE, fade: true, S, fadeAt: 0.5, opacity: p.arrowOp ?? 1 });
+    }
 
-    S.fit(STEP_BOX, { ay: 1 });
+    S.fit(STEP_BOX, { ay: 1, lock: p.lock });
     return S;
   }
 
   // ======================================================================
   // Comparaison : conteneur bien rangé / en désordre
   // ======================================================================
-  function sceneNeat(svg) {
+  function sceneNeat(svg, p = {}) {
     const S = new Scene(svg, { ...CAM, scale: 17.5, cx: 200, cy: 200 });
     stage(S, 0.5, 0.6, 10.5, '#C6E6D3', 0.9);
-    const geo = drawBin(S, { lid: 114, inside: (S, g) => neatSheets(S, g, { n: 5, tilt: 2 }) });
+    const geo = drawBin(S, { lid: p.lid ?? 114, inside: (S, g) => neatSheets(S, g, { n: 5, tilt: 2, dz: p.dz }) });
     const L = S.P([geo.x0 - 1.2, geo.y0, geo.Zt + 2.2]);
     const R = S.P([geo.x1 + 1.0, geo.y1, geo.Zt + 2.0]);
-    sparkle(S.root, L[0] - 14, L[1] - 6, 13, '#1E9E57');
-    sparkle(S.root, L[0] + 6, L[1] + 26, 7, '#1E9E57');
-    sparkle(S.root, R[0] + 10, R[1] - 2, 12, '#1E9E57');
-    sparkle(S.root, R[0] - 6, R[1] + 30, 6.5, '#1E9E57');
-    S.fit(CMP_BOX, { ay: 1 });
+    const sp = p.spark ?? [1, 1, 1, 1];
+    const spk = [[L[0] - 14, L[1] - 6, 13], [L[0] + 6, L[1] + 26, 7], [R[0] + 10, R[1] - 2, 12], [R[0] - 6, R[1] + 30, 6.5]];
+    spk.forEach(([x, y, r], i) => { if (sp[i] > 0.01) sparkle(S.root, x, y, r * sp[i], '#1E9E57'); });
+    S.fit(CMP_BOX, { ay: 1, lock: p.lock });
     return S;
   }
 
@@ -501,7 +570,7 @@
     return parts.map((p) => ({ o: V.add(center, R(V.sub(p.o, lc))), a: R(p.a), b: R(p.b), c: R(p.c), mats: p.mats }));
   }
 
-  function sceneMess(svg) {
+  function sceneMess(svg, p = {}) {
     const S = new Scene(svg, { ...CAM, scale: 17.5, cx: 200, cy: 200 });
     stage(S, 0.5, 0.6, 10.5, '#F2CDCD', 0.9);
     const boxM = (m) => ({ all: m });
@@ -511,36 +580,45 @@
       if (!S.visible(n)) return;
       const w = 0.32 / V.len(a);
       const T0 = V.add(o, c);
-      const p = [V.add(T0, V.mul(a, 0.5 - w)), V.add(T0, V.mul(a, 0.5 + w)), V.add(V.add(T0, V.mul(a, 0.5 + w)), b), V.add(V.add(T0, V.mul(a, 0.5 - w)), b)];
-      S.poly(p.map((q) => V.add(q, V.mul(n, 0.01))), '#F0D6A6', { opacity: 0.85, seal: false });
+      const q = [V.add(T0, V.mul(a, 0.5 - w)), V.add(T0, V.mul(a, 0.5 + w)), V.add(V.add(T0, V.mul(a, 0.5 + w)), b), V.add(V.add(T0, V.mul(a, 0.5 - w)), b)];
+      S.poly(q.map((r) => V.add(r, V.mul(n, 0.01))), '#F0D6A6', { opacity: 0.85, seal: false });
     };
+    const dz = p.dz ?? [0, 0, 0, 0, 0];
+    const spin = (i, r) => { const k = dz[i] ?? 0; return { z: r.z + k * 2.2, x: (r.x || 0) + k * 1.4, y: (r.y || 0) - k * 1.8 }; };
+    const at = (i, c) => [c[0], c[1], c[2] + (dz[i] ?? 0)];
     const geo = drawBin(S, {
-      lid: 114,
+      lid: p.lid ?? 114,
       inside(S, g) {
         const Z = g.Zt;
-        const items = [
-          ...openBoxParts([-1.6, 1.3, Z + 1.5], 4.4, 3.4, 3.4, { z: 16, y: -26, x: 6 }, [120, 102, 128, 110]),
-          { ...rbox([2.0, 1.5, Z + 1.9], [3.6, 3.0, 3.6], { z: -24, x: 12, y: 30 }, boxM(M.kraft3)), after: tape },
-          rbox([-0.3, 0.3, Z + 2.8], [6.0, 0.22, 6.6], { z: 8, y: -16, x: -8 }, { front: M.kraft2, back: M.kraft2, all: M.edge }),
-          { ...rbox([0.5, -1.6, Z + 0.7], [3.9, 2.9, 2.9], { z: 30, x: -16, y: -12 }, boxM(M.kraft2)), after: tape },
-          rbox([3.2, -1.2, Z + 1.0], [3.8, 0.2, 4.4], { z: 14, y: 40 }, { front: M.kraft, back: M.kraft, all: M.edge }),
-        ];
+        const items = [];
+        if (dz[0] < 60) items.push(...openBoxParts(at(0, [-1.6, 1.3, Z + 1.5]), 4.4, 3.4, 3.4, spin(0, { z: 16, y: -26, x: 6 }), [120, 102, 128, 110]));
+        if (dz[1] < 60) items.push({ ...rbox(at(1, [2.0, 1.5, Z + 1.9]), [3.6, 3.0, 3.6], spin(1, { z: -24, x: 12, y: 30 }), boxM(M.kraft3)), after: tape });
+        if (dz[2] < 60) items.push(rbox(at(2, [-0.3, 0.3, Z + 2.8]), [6.0, 0.22, 6.6], spin(2, { z: 8, y: -16, x: -8 }), { front: M.kraft2, back: M.kraft2, all: M.edge }));
+        if (dz[3] < 60) items.push({ ...rbox(at(3, [0.5, -1.6, Z + 0.7]), [3.9, 2.9, 2.9], spin(3, { z: 30, x: -16, y: -12 }), boxM(M.kraft2)), after: tape });
+        if (dz[4] < 60) items.push(rbox(at(4, [3.2, -1.2, Z + 1.0]), [3.8, 0.2, 4.4], spin(4, { z: 14, y: 40 }), { front: M.kraft, back: M.kraft, all: M.edge }));
         drawSorted(S, items);
       },
       front(S, g) {
-        const bx = { ...rbox([g.x1 + 2.7, g.y0 + 1.4, 1.1], [3.0, 2.3, 2.2], { z: -32 }, boxM(M.kraft)), after: tape };
-        S.contact(boxPts(bx).filter((p) => p[2] < 0.05), { opacity: 0.3 });
-        S.shadow(boxPts(bx), { len: 0.4, opacity: 0.12, blur: 7 });
+        const gz = p.gz ?? 0;
+        if (gz > 60) return;
+        const bx = { ...rbox([g.x1 + 2.7, g.y0 + 1.4, 1.1 + gz], [3.0, 2.3, 2.2], { z: -32 + gz * 3, x: gz * 2 }, boxM(M.kraft)), after: tape };
+        const k = Math.max(0, 1 - gz / 10);
+        S.contact(boxPts(bx).map((q) => [q[0], q[1], 0]), { opacity: 0.3 * k });
+        S.shadow(boxPts(bx), { len: 0.4, opacity: 0.12 * k, blur: 7 });
         drawSorted(S, [bx]);
       },
     });
-    const L = S.P([geo.x0 - 0.8, geo.y0, geo.Zt + 3.4]);
-    const R = S.P([geo.x1 + 0.9, geo.y1, geo.Zt + 3.8]);
-    burst(S.root, L, [190, 218, 246], 22, 44, { color: '#E0484D', w: 6 });
-    burst(S.root, R, [-66, -38, -10], 22, 44, { color: '#E0484D', w: 6 });
-    S.fit(CMP_BOX, { ay: 1 });
+    const bs = p.burst ?? 1;
+    if (bs > 0.01) {
+      const L = S.P([geo.x0 - 0.8, geo.y0, geo.Zt + 3.4]);
+      const R = S.P([geo.x1 + 0.9, geo.y1, geo.Zt + 3.8]);
+      const r0 = 22 + (1 - Math.min(1, bs)) * -10, r1 = 22 + 22 * bs;
+      burst(S.root, L, [190, 218, 246], r0, r1, { color: '#E0484D', w: 6, opacity: Math.min(1, bs) });
+      burst(S.root, R, [-66, -38, -10], r0, r1, { color: '#E0484D', w: 6, opacity: Math.min(1, bs) });
+    }
+    S.fit(CMP_BOX, { ay: 1, lock: p.lock });
     return S;
   }
 
-  window.Scenes = { sceneCut, sceneFold, sceneDrop, sceneNeat, sceneMess };
+  window.Scenes = { sceneCut, sceneFold, sceneDrop, sceneNeat, sceneMess, CMP_BOX, STEP_BOX };
 })();

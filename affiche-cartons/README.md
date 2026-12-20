@@ -12,3 +12,14 @@ node render.cjs affiche-cartons.png 3 --pdf affiche-cartons.pdf
 ```
 
 Polices : Gabarito (SIL Open Font License) et l'icône « recycling » de Material Symbols (Apache 2.0).
+
+## Vidéo motion design
+
+`video-cartons.mp4` : 1920 × 1080, 60 i/s, 26,5 s, H.264. Elle reprend les illustrations de l'affiche et les anime : découpe, deux pliages, dépôt dans le conteneur, puis la comparaison rangé / en désordre.
+
+Sources : `src/video.html` et `src/video.js`. L'animation est calculée image par image (`renderFrame(t)`), donc le rendu est identique à chaque fois.
+
+```sh
+node render-video.cjs video-cartons.mp4 60          # vidéo complète (ffmpeg requis)
+node render-video.cjs --stills 5,12,22 dossier/     # images de contrôle
+```

@@ -204,12 +204,17 @@
 
     // Recadrage : place l'ensemble des objets dans le rectangle cible
     fit(t, o = {}) {
-      const bb = this.root.getBBox();
-      const ax = o.ax ?? 0.5, ay = o.ay ?? 1;
-      const dx = t.x + (t.w - bb.width) * ax - bb.x;
-      const dy = t.y + (t.h - bb.height) * ay - bb.y;
+      let dx, dy;
+      if (o.lock) ({ dx, dy } = o.lock);
+      else {
+        const bb = this.root.getBBox();
+        const ax = o.ax ?? 0.5, ay = o.ay ?? 1;
+        dx = t.x + (t.w - bb.width) * ax - bb.x;
+        dy = t.y + (t.h - bb.height) * ay - bb.y;
+      }
       for (const g of [this.bg, this.root]) g.setAttribute('transform', `translate(${dx.toFixed(2)} ${dy.toFixed(2)})`);
-      return bb;
+      this.fitT = { dx, dy };
+      return this.fitT;
     }
 
     // ---------- ombres ----------
