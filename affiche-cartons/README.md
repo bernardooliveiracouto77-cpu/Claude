@@ -32,3 +32,11 @@ node render-video.cjs --stills 5,12,22 dossier/     # images de contrôle
 La voix (voix française « Voix pour Claude. » créée avec Voice Design, modèle multilingue), les bruitages et la boucle musicale sont générés avec l'API ElevenLabs. Les fichiers bruts sont dans `audio/sources/`, le texte dans `audio/lines.json`, les instants de calage dans `audio/mix.py`.
 
 Pour remixer : `audio/mix.py` attend les clips débarrassés de leur silence de début dans un dossier `trim/` (en WAV, via `ffmpeg … -af silenceremove=start_periods=1:start_threshold=-45dB`), puis `python3 mix.py sortie.wav music`.
+
+## QR code vers la vidéo
+
+L'affiche porte en haut à droite un QR code qui ouvre la version légère de la vidéo (`video-cartons-leger.mp4` : 960 × 540, 30 i/s, son mono, environ 600 Ko). Elle est servie par jsDelivr, un CDN gratuit qui reprend les fichiers publics de GitHub. Le lien vise un commit précis, donc il ne change pas :
+
+https://cdn.jsdelivr.net/gh/bernardooliveiracouto77-cpu/Claude@c3e7c9fef23d37d2de029feed57eb97fd7d6c1aa/affiche-cartons/video-cartons-leger.mp4
+
+Le QR code seul est dans `qr-video.svg`. Le lien ne marche que si le dépôt reste public.
