@@ -35,7 +35,7 @@ Pour remixer : `audio/mix.py` attend les clips débarrassés de leur silence de 
 
 ## QR code vers la vidéo
 
-L'affiche porte en haut à droite un QR code qui ouvre la version légère de la vidéo (`video-cartons-leger.mp4` : 960 × 540, 30 i/s, son mono, environ 600 Ko). Elle est servie par jsDelivr, un CDN gratuit qui reprend les fichiers publics de GitHub. Le lien vise un commit précis, donc il ne change pas :
+L'affiche porte en haut à droite un QR code, sans légende, qui ouvre la version légère de la vidéo (`video-cartons-leger.mp4` : 960 × 540, 30 i/s, son mono, environ 600 Ko). Elle est servie par jsDelivr, un CDN gratuit qui reprend les fichiers publics de GitHub. Le lien vise un commit précis, donc il ne change pas :
 
 https://cdn.jsdelivr.net/gh/bernardooliveiracouto77-cpu/Claude@c3e7c9fef23d37d2de029feed57eb97fd7d6c1aa/affiche-cartons/video-cartons-leger.mp4
 
