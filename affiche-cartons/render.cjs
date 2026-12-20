@@ -1,5 +1,5 @@
 // Rendu de l'affiche : PNG haute définition (+ PDF vectoriel A3 paysage)
-// usage : node render.cjs [sortie.png] [échelle] [--pdf sortie.pdf]
+// usage : node render.cjs [sortie.png] [échelle] [--pdf sortie.pdf] [--a4]
 const path = require('path');
 const { chromium } = require('playwright');
 
@@ -7,6 +7,9 @@ const { chromium } = require('playwright');
   const args = process.argv.slice(2);
   const pdfIdx = args.indexOf('--pdf');
   const pdfOut = pdfIdx >= 0 ? args.splice(pdfIdx, 2)[1] : null;
+  const a4Idx = args.indexOf('--a4');
+  if (a4Idx >= 0) args.splice(a4Idx, 1);
+  const [W, H] = a4Idx >= 0 ? [297, 210] : [420, 297];
   const out = args[0] || path.join(__dirname, 'affiche-cartons.png');
   const scale = Number(args[1] || 3);
   const url = 'file://' + path.join(__dirname, 'src', 'index.html');
@@ -30,8 +33,8 @@ const { chromium } = require('playwright');
 
   if (pdfOut) {
     await page.emulateMedia({ media: 'screen' });
-    await page.addStyleTag({ content: '@page { size: 420mm 297mm; margin: 0 } html, body { background: #EEF2F8 !important; }' });
-    await page.pdf({ path: pdfOut, width: '420mm', height: '297mm', printBackground: true, scale: (420 / 25.4 * 96) / 1600, pageRanges: '1' });
+    await page.addStyleTag({ content: `@page { size: ${W}mm ${H}mm; margin: 0 } html, body { background: #EEF2F8 !important; }` });
+    await page.pdf({ path: pdfOut, width: `${W}mm`, height: `${H}mm`, printBackground: true, scale: (W / 25.4 * 96) / 1600, pageRanges: '1' });
     console.log('PDF :', pdfOut);
   }
   await browser.close();
