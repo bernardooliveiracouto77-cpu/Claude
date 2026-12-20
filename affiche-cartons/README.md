@@ -45,4 +45,4 @@ Le QR code seul est dans `qr-video.svg`. Le lien ne marche que si le dépôt res
 
 - `affiche-cartons-A4.pdf` : l'affiche en A4 paysage, sans QR code (`node render.cjs x.png 1 --pdf affiche-cartons-A4.pdf --a4 --no-qr`).
 - `qr-code-A4.pdf` : le QR code seul, 12 cm, centré sur une page A4 portrait (`node render-qr.cjs qr-video.svg qr-code-A4.pdf 120`).
-- `qr-code-2cm.pdf` : le QR code de 2 × 2 cm en haut à droite d'une page A4, avec un cadre de découpe en pointillés, à coller sur la fiche (`node render-qr.cjs qr-video.svg qr-code-2cm.pdf 20 --coin`). Imprimer à 100 %.
+- `qr-code-2cm.pdf` : trois QR codes de 2 × 2 cm alignés en haut d'une page A4, chacun dans un cadre de découpe en pointillés, à coller sur la fiche (`node render-qr.cjs qr-video.svg qr-code-2cm.pdf 20 --coin --n=3`). Imprimer à 100 %.
