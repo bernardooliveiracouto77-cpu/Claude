@@ -29,6 +29,6 @@ node render-video.cjs --stills 5,12,22 dossier/     # images de contrôle
 - `video-cartons.mp4` : voix off, bruitages et musique.
 - `video-cartons-sans-musique.mp4` : voix off et bruitages seulement.
 
-La voix (« Sarah », modèle multilingue), les bruitages et la boucle musicale sont générés avec l'API ElevenLabs. Les fichiers bruts sont dans `audio/sources/`, le texte dans `audio/lines.json`, les instants de calage dans `audio/mix.py`.
+La voix (voix française « Voix pour Claude. » créée avec Voice Design, modèle multilingue), les bruitages et la boucle musicale sont générés avec l'API ElevenLabs. Les fichiers bruts sont dans `audio/sources/`, le texte dans `audio/lines.json`, les instants de calage dans `audio/mix.py`.
 
 Pour remixer : `audio/mix.py` attend les clips débarrassés de leur silence de début dans un dossier `trim/` (en WAV, via `ffmpeg … -af silenceremove=start_periods=1:start_threshold=-45dB`), puis `python3 mix.py sortie.wav music`.
