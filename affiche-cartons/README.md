@@ -40,3 +40,8 @@ L'affiche porte en haut à droite un QR code, sans légende, qui ouvre la versio
 https://cdn.jsdelivr.net/gh/bernardooliveiracouto77-cpu/Claude@c3e7c9fef23d37d2de029feed57eb97fd7d6c1aa/affiche-cartons/video-cartons-leger.mp4
 
 Le QR code seul est dans `qr-video.svg`. Le lien ne marche que si le dépôt reste public.
+
+### Versions A4 séparées
+
+- `affiche-cartons-A4.pdf` : l'affiche en A4 paysage, sans QR code (`node render.cjs x.png 1 --pdf affiche-cartons-A4.pdf --a4 --no-qr`).
+- `qr-code-A4.pdf` : le QR code seul, 12 cm, centré sur une page A4 portrait (`node render-qr.cjs qr-video.svg qr-code-A4.pdf`).

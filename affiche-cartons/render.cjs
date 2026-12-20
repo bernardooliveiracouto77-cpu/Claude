@@ -1,5 +1,5 @@
 // Rendu de l'affiche : PNG haute définition (+ PDF vectoriel A3 paysage)
-// usage : node render.cjs [sortie.png] [échelle] [--pdf sortie.pdf] [--a4]
+// usage : node render.cjs [sortie.png] [échelle] [--pdf sortie.pdf] [--a4] [--no-qr]
 const path = require('path');
 const { chromium } = require('playwright');
 
@@ -10,6 +10,8 @@ const { chromium } = require('playwright');
   const a4Idx = args.indexOf('--a4');
   if (a4Idx >= 0) args.splice(a4Idx, 1);
   const [W, H] = a4Idx >= 0 ? [297, 210] : [420, 297];
+  const nqIdx = args.indexOf('--no-qr');
+  if (nqIdx >= 0) args.splice(nqIdx, 1);
   const out = args[0] || path.join(__dirname, 'affiche-cartons.png');
   const scale = Number(args[1] || 3);
   const url = 'file://' + path.join(__dirname, 'src', 'index.html');
@@ -26,6 +28,7 @@ const { chromium } = require('playwright');
     await document.fonts.load("600 40px 'Material Symbols Rounded'", 'recycling');
     await document.fonts.ready;
   });
+  if (nqIdx >= 0) await page.addStyleTag({ content: '.qr { display: none !important } h1 { font-size: 86px !important }' });
   await page.waitForTimeout(200);
   const el = await page.$('#poster');
   await el.screenshot({ path: out });
